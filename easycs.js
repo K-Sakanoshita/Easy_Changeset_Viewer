@@ -98,6 +98,8 @@ class EasyChangeset {
             div.setAttribute('data-html2canvas-ignore', '');
             div.innerHTML = `<button type="button">Screenshot</button><button type="button">Close</button>`;
             const [screenshotButton, closeButton] = div.children;
+            this.screenshotButton = screenshotButton;
+            screenshotButton.disabled = true;
             screenshotButton.addEventListener('click', () => this.saveDetailScreenshot(screenshotButton));
             closeButton.addEventListener('click', () => this.closeDetail());
             L.DomEvent.disableClickPropagation(div);
@@ -402,6 +404,7 @@ class EasyChangeset {
     viewDetail(params) {
         if (!this.busy) {
             this.busy = true;
+            this.screenshotButton.disabled = true;
             let buttons = document.querySelectorAll("#buttons button");
             let spinner = document.getElementById("detailSpinner");
             const loadingOverlay = document.getElementById("detailLoading");
@@ -425,6 +428,8 @@ class EasyChangeset {
             if (request !== undefined) {
                 request.then(data => {
                     easycs.writeGeoJSON(data, params.fitBounds === true);
+                    this.screenshotParams = { tz: timezones.value, ...params };
+                    this.screenshotButton.disabled = false;
                     this.syncChangesetUrl(params.changesetId);
                     mMap.invalidateSize();
                 }).catch(error => {
@@ -451,11 +456,98 @@ class EasyChangeset {
         }
     }
 
+    async screenshotTitle({ username, stdate, eddate, changesetId, tz }) {
+        const app = 'Easy Changeset Viewer';
+        if (changesetId !== undefined) {
+            const cached = cchange.changesets.find(el => el.getAttribute('id') === String(changesetId));
+            let info;
+            if (cached) {
+                info = Object.fromEntries(['user', 'created_at', 'closed_at'].map(key => [key, cached.getAttribute(key)]));
+            } else {
+                try {
+                    const response = await fetch(`https://api.openstreetmap.org/api/0.6/changeset/${changesetId}.json`);
+                    if (!response.ok) throw new Error(response.statusText);
+                    info = (await response.json()).changeset;
+                } catch (error) {
+                    console.warn('Could not load changeset title', error);
+                    return { app, fallback: `Changeset #${changesetId}` };
+                }
+            }
+            username = info.user;
+            const offset = (tz[0] === '-' ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(4)));
+            const localTime = value => new Date(Date.parse(value) + offset * 60000).toISOString();
+            stdate = localTime(info.created_at);
+            eddate = info.closed_at ? localTime(info.closed_at) : '';
+        }
+        const format = value => value.slice(0, 16).replaceAll('-', '/').replace('T', ' ');
+        return { app, username, period: `(${format(stdate)} - ${eddate ? format(eddate) : 'open'})` };
+    }
+
+    addScreenshotTitle(mapCanvas, title) {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const scale = window.devicePixelRatio || 1;
+        const width = mapCanvas.width / scale - 24;
+        const label = (text, font, color) => {
+            ctx.font = font;
+            return { text, font, color, size: ctx.measureText(text).width };
+        };
+        const muted = '#c7c9d6';
+        const groups = [
+            [label(title.app, 'bold 20px sans-serif', '#fff')],
+            title.fallback ? [label(title.fallback, '14px sans-serif', muted)] : [
+                label('Mapping by ', '14px sans-serif', muted),
+                label(title.username, 'bold 14px sans-serif', '#83d9ff')
+            ]
+        ];
+        if (title.period) groups.push([label(title.period, '13px sans-serif', muted)]);
+
+        // 編集者名とラベルは同じ行に保ち、日時はまとめて折り返す。
+        let x = 0;
+        let row = 0;
+        const layout = groups.map((labels, index) => {
+            const size = labels.reduce((sum, item) => sum + item.size, 0);
+            const gap = index === 1 ? 28 : 10;
+            if (x && x + gap + size > width) {
+                row++;
+                x = 0;
+            }
+            if (x) x += gap;
+            const group = { labels, x: 12 + x, y: 22 + row * 22, divider: index === 1 && x > 0 };
+            x += size;
+            return group;
+        });
+        const height = Math.ceil((44 + row * 22) * scale);
+        canvas.width = mapCanvas.width;
+        canvas.height = mapCanvas.height + height;
+        ctx.fillStyle = '#222233';
+        ctx.fillRect(0, 0, canvas.width, height);
+        ctx.save();
+        ctx.scale(scale, scale);
+        ctx.textBaseline = 'middle';
+        for (const group of layout) {
+            if (group.divider) {
+                ctx.fillStyle = '#676779';
+                ctx.fillRect(group.x - 14, group.y - 10, 1, 20);
+            }
+            let left = group.x;
+            for (const item of group.labels) {
+                ctx.font = item.font;
+                ctx.fillStyle = item.color;
+                ctx.fillText(item.text, left, group.y, width + 12 - left);
+                left += item.size;
+            }
+        }
+        ctx.restore();
+        ctx.drawImage(mapCanvas, 0, height);
+        return canvas;
+    }
+
     async saveDetailScreenshot(button) {
         button.disabled = true;
         try {
             const tiles = Array.from(mMapid.querySelectorAll('img.leaflet-tile'));
-            await Promise.all(tiles.map(tile => tile.decode()));
+            const [title] = await Promise.all([this.screenshotTitle(this.screenshotParams), ...tiles.map(tile => tile.decode())]);
             const canvas = await window.html2canvas(mMapid, {
                 useCORS: true,
                 logging: false,
@@ -471,7 +563,7 @@ class EasyChangeset {
             });
             const link = document.createElement('a');
             link.download = 'changeset-detail.png';
-            link.href = canvas.toDataURL('image/png');
+            link.href = this.addScreenshotTitle(canvas, title).toDataURL('image/png');
             link.click();
         } catch (error) {
             console.error('Could not save detail screenshot', error);
