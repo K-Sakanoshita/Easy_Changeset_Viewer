@@ -89,6 +89,8 @@ class EasyChangeset {
 
         // make miniMap
         mMap = L.map('mMapid', {
+            // 保存時も詳細地図のベクターを同じ位置に描画する。
+            "preferCanvas": true,
             "zoomControl": false, "center": def.DefaultCenter, "zoom": def.Zoom, "minZoom": def.MinZoom,
             "zoomSnap": def.ZoomSnap, "zoomDelta": def.ZoomSnap
         });
@@ -550,16 +552,7 @@ class EasyChangeset {
             const [title] = await Promise.all([this.screenshotTitle(this.screenshotParams), ...tiles.map(tile => tile.decode())]);
             const canvas = await window.html2canvas(mMapid, {
                 useCORS: true,
-                logging: false,
-                onclone: (_, detailMap) => {
-                    // SVGの画像化と配置でLeafletの移動量が二重に適用されるのを防ぐ。
-                    detailMap.querySelectorAll('.leaflet-overlay-pane > svg').forEach(svg => {
-                        const position = new DOMMatrix(svg.style.transform || undefined);
-                        svg.style.transform = 'none';
-                        svg.style.left = position.m41 + 'px';
-                        svg.style.top = position.m42 + 'px';
-                    });
-                }
+                logging: false
             });
             const link = document.createElement('a');
             link.download = 'changeset-detail.png';
