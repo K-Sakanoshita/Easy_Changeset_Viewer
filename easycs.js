@@ -67,8 +67,8 @@ class EasyChangeset {
         // set map layer
         let def = Conf.default;
         let maps = [], layer = {};
-        const createTileLayer = function(tileConfig) {
-            let params = { "attribution": tileConfig.copyright, maxZoom: def.MaxZoom, "maxNativeZoom": tileConfig.maxNativeZoom };
+        const createTileLayer = function(tileConfig, options = {}) {
+            let params = { "attribution": tileConfig.copyright, maxZoom: def.MaxZoom, "maxNativeZoom": tileConfig.maxNativeZoom, ...options };
             if (tileConfig.filter !== void 0) {
                 params.filter = tileConfig.filter;
                 return L.tileLayer.colorFilter(tileConfig.url, params);
@@ -93,14 +93,19 @@ class EasyChangeset {
             "zoomSnap": def.ZoomSnap, "zoomDelta": def.ZoomSnap
         });
         const toggleControl = L.control({ position: 'topright' });
-        toggleControl.onAdd = function () {
+        toggleControl.onAdd = () => {
             const div = L.DomUtil.create('div', 'leaflet-control-custom-button');
-            div.innerHTML = `<button onClick="easycs.closeDetail()">Close</button>`;
+            div.setAttribute('data-html2canvas-ignore', '');
+            div.innerHTML = `<button type="button">Screenshot</button><button type="button">Close</button>`;
+            const [screenshotButton, closeButton] = div.children;
+            screenshotButton.addEventListener('click', () => this.saveDetailScreenshot(screenshotButton));
+            closeButton.addEventListener('click', () => this.closeDetail());
+            L.DomEvent.disableClickPropagation(div);
             return div;
         };
         toggleControl.addTo(mMap);
         // A Leaflet layer instance cannot be shared safely by two maps.
-        createTileLayer(Conf.tile[def.tile]).addTo(mMap);
+        createTileLayer(Conf.tile[def.tile], { crossOrigin: 'anonymous' }).addTo(mMap);
 
         // set datetime window
         let control = L.control({ position: "topleft" });			// Add BaseMenu
@@ -443,6 +448,36 @@ class EasyChangeset {
                 this.busy = false;
                 StatusView.innerHTML = "";
             }
+        }
+    }
+
+    async saveDetailScreenshot(button) {
+        button.disabled = true;
+        try {
+            const tiles = Array.from(mMapid.querySelectorAll('img.leaflet-tile'));
+            await Promise.all(tiles.map(tile => tile.decode()));
+            const canvas = await window.html2canvas(mMapid, {
+                useCORS: true,
+                logging: false,
+                onclone: (_, detailMap) => {
+                    // SVGの画像化と配置でLeafletの移動量が二重に適用されるのを防ぐ。
+                    detailMap.querySelectorAll('.leaflet-overlay-pane > svg').forEach(svg => {
+                        const position = new DOMMatrix(svg.style.transform || undefined);
+                        svg.style.transform = 'none';
+                        svg.style.left = position.m41 + 'px';
+                        svg.style.top = position.m42 + 'px';
+                    });
+                }
+            });
+            const link = document.createElement('a');
+            link.download = 'changeset-detail.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } catch (error) {
+            console.error('Could not save detail screenshot', error);
+            alert(LANG === 'ja' ? 'スクリーンショットを保存できませんでした。' : 'Could not save the screenshot.');
+        } finally {
+            button.disabled = false;
         }
     }
 
