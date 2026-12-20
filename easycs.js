@@ -504,13 +504,16 @@ class EasyChangeset {
         ];
         if (title.period) groups.push([label(title.period, '13px sans-serif', muted)]);
 
-        // 編集者名とラベルは同じ行に保ち、日時はまとめて折り返す。
+        const sizes = groups.map(labels => labels.reduce((sum, item) => sum + item.size, 0));
+        const singleRowWidth = sizes.reduce((sum, size) => sum + size, 0) + 28 + (title.period ? 10 : 0);
+
+        // 1行に収まらない場合は、まずアプリ名の直後で折り返す。
         let x = 0;
         let row = 0;
         const layout = groups.map((labels, index) => {
-            const size = labels.reduce((sum, item) => sum + item.size, 0);
+            const size = sizes[index];
             const gap = index === 1 ? 28 : 10;
-            if (x && x + gap + size > width) {
+            if (x && ((index === 1 && singleRowWidth > width) || x + gap + size > width)) {
                 row++;
                 x = 0;
             }
