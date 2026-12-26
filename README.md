@@ -17,7 +17,7 @@
 
 ## 外部連携用URLパラメータ
 
-* `autorun=1`: ページを開いた後、「view」を押さずにチェンジセット一覧を自動取得します。
+* `autorun=1`: ページを開いた後、「view」を押さずにチェンジセット一覧を自動取得します。 URLの末尾に `#ズーム/緯度/経度` を指定すると、その位置とズームを地図に反映してから、表示範囲のチェンジセットを取得します。
 * `changeset=チェンジセット番号`: 指定したチェンジセットの詳細を直接表示します。
   * 詳細データの取得中はローディング表示を出します。
   * 取得後は対象範囲に合わせて緯度・経度とズームレベルを自動調整します。
@@ -28,6 +28,7 @@
 使用例:
 
 * `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?autorun=1`
+* `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?autorun=1#15/34.69/135.50`
 * `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?changeset=123456789`
 
 ## Overpass APIの接続先
