@@ -29,7 +29,7 @@ window.onload = function () {
 
 // classic scripts で共有するDOM参照を、各要素の生成後に init() で代入する
 var mapid, mMapid, basemenu, view_btn, start_datetime, end_datetime, timezones, StatusView, comments;
-const DETAIL_EDIT_COLORS = { created: '#B7FF00', modified: '#FF00EA', deleted: '#FF0000' };
+const DETAIL_EDIT_COLORS = { created: '#79B800', modified: '#FF00EA', deleted: '#FF0000' };
 
 function detailEditAction(edit) {
     if (!edit) return 'edited';
@@ -68,18 +68,18 @@ function buildDetailHeader(title) {
 
 function startSavedDetailAnimation(viewer) {
     const data = JSON.parse(document.getElementById('animation-data').textContent);
-    Conf = { tile: data.tiles };
     mMapid = document.getElementById('mMapid');
     mMap = L.map(mMapid, {
-        preferCanvas: true, zoomControl: false, maxZoom: 21,
+        preferCanvas: true, zoomControl: false, minZoom: 1, maxZoom: 21,
         center: data.center, zoom: data.zoom, zoomSnap: 0.25, zoomDelta: 0.25
     });
     mMap.attributionControl.addAttribution('<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>');
     viewer.savedAnimation = true;
-    if (data.tiles.GSI_ort) {
-        const photo = data.tiles.GSI_ort;
+    if (data.animationPhoto) {
+        const photo = data.animationPhoto;
+        viewer.animationPhotoConfig = photo;
         viewer.animationBasemap = L.tileLayer(photo.url, {
-            attribution: photo.copyright, maxNativeZoom: photo.maxNativeZoom, maxZoom: 21
+            attribution: photo.copyright, minZoom: photo.minZoom, maxNativeZoom: photo.maxNativeZoom, maxZoom: 21
         });
         viewer.animationPhotoCoverage = new Map();
     }
@@ -157,6 +157,10 @@ class EasyChangeset {
             layer[Conf.tile[key].name] = createTileLayer(Conf.tile[key]);
             maps.push(layer[Conf.tile[key].name]);
         });
+        if (Conf.animationPhoto) {
+            const photo = Conf.animationPhoto;
+            layer[photo.name] = createTileLayer(photo, { minZoom: photo.minZoom });
+        }
         map = L.map('mapid', {
             "zoomControl": false, "center": def.DefaultCenter, "zoom": def.Zoom, "minZoom": def.MinZoom,
             "zoomSnap": def.ZoomSnap, "zoomDelta": def.ZoomSnap
@@ -210,8 +214,11 @@ class EasyChangeset {
         if (def.tile !== 'OSM_Standard' && Conf.tile.OSM_Standard) {
             this.animationStreetMap = createTileLayer(Conf.tile.OSM_Standard, { zIndex: 2 });
         }
-        if (Conf.tile.GSI_ort) {
-            this.animationBasemap = createTileLayer(Conf.tile.GSI_ort, { zIndex: 3 });
+        if (Conf.animationPhoto) {
+            this.animationPhotoConfig = Conf.animationPhoto;
+            this.animationBasemap = createTileLayer(this.animationPhotoConfig, {
+                zIndex: 3, minZoom: this.animationPhotoConfig.minZoom
+            });
             this.animationPhotoCoverage = new Map();
         }
 
@@ -728,7 +735,7 @@ class EasyChangeset {
             changesetId,
             center: view.center,
             zoom: view.zoom,
-            tiles: { GSI_ort: Conf.tile.GSI_ort }
+            animationPhoto: this.animationPhotoConfig
         }).replaceAll('<', '\\u003c');
         const methods = ['toggleDetailAnimation', 'enableAnimationSpeedControls', 'focusAnimationFeature', 'updateAnimationBasemap',
             'detailAnimationOutlines', 'stopDetailAnimation'].map(name => this[name].toString()).join(',\n');
@@ -781,7 +788,7 @@ button { font:inherit; padding:5px 10px; }
 <script id="animation-data" type="application/json">${data}</script>
 <script>${leafletJs.replace(/<\/script/gi, '<\\/script')}</script>
 <script>
-let mMap, mMapid, mapid, Conf;
+let mMap, mMapid, mapid;
 const DETAIL_EDIT_COLORS = ${JSON.stringify(DETAIL_EDIT_COLORS)};
 ${detailEditAction.toString()}
 ${detailFeatureStyle.toString()}
@@ -1011,9 +1018,14 @@ startSavedDetailAnimation(viewer);
 
     updateAnimationBasemap(target, zoom) {
         if (!this.animationBasemap) return;
-        const { url, maxNativeZoom } = Conf.tile.GSI_ort;
-        // Test local coverage even for features drawn from a zoomed-out view.
-        const z = Math.max(14, Math.min(Math.round(zoom), maxNativeZoom));
+        const { url, minZoom, maxNativeZoom } = this.animationPhotoConfig;
+        const tileZoom = Math.round(zoom);
+        if (tileZoom < minZoom) {
+            this.animationPhotoTarget = null;
+            this.animationBasemap.remove();
+            return;
+        }
+        const z = Math.min(tileZoom, maxNativeZoom);
         const tile = mMap.project(mMap.wrapLatLng(target), z).divideBy(256).floor();
         const key = L.Util.template(url, { z, x: tile.x, y: tile.y });
         if (!this.animationPhotoCoverage.has(key)) {

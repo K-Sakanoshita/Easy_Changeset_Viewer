@@ -60,6 +60,13 @@
             "maxNativeZoom": 18
         }
     },
+    "animationPhoto": {
+        "name": "地理院地図 全国最新写真（シームレス）",
+        "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg",
+        "copyright": "<a href=\"https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto\">国土地理院</a> | GRUS画像（© Axelspace）",
+        "minZoom": 14,
+        "maxNativeZoom": 18
+    },
     "basemenu": {
         "html": "<div class='datetime-range'><label class='datetime-field' for='start_datetime'><span>From</span><input type='datetime-local' id='start_datetime' step='60' required></label><label class='datetime-field' for='end_datetime'><span>To</span><input type='datetime-local' id='end_datetime' step='60' required></label><div class='datetime-actions'><label class='timezone-field' for='timezones'><span>Time<br>zone</span><select id='timezones'></select></label><button type='button' id='view_btn'>View</button></div><div id='StatusView' role='status' aria-live='polite'></div></div>"
     },
