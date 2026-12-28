@@ -48,7 +48,22 @@ button {
     width: 12px;
 }
 
-.detail-spinner[hidden] {
+.detail-request-status {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    margin-top: 8px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.detail-request-status .detail-spinner {
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.detail-request-status[hidden] {
     display: none;
 }
 
@@ -115,12 +130,64 @@ div.mapid {
     height: calc(100vh - 30px - var(--details-height));
 }
 
+div.mapid.animation-background-hidden {
+    visibility: hidden;
+}
+
 div.mMapid {
     width: 100vw;
     height: calc(100vh - 30px - var(--details-height));
     z-index: 1000;
     position: absolute;
     display: none;
+}
+
+div.mMapid.detail-animation-playing {
+    background-color: #222233;
+}
+
+div.mapid.animation-background-hidden,
+div.mMapid.detail-animation-playing {
+    height: calc(100vh - var(--animation-header-height, 30px) - var(--details-height));
+}
+
+.detail-playback-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 7px 12px;
+    color: #c7c9d6;
+    font: 16px system-ui, sans-serif;
+    overflow-wrap: anywhere;
+}
+
+.detail-playback-heading > strong {
+    color: #fff;
+    font-size: 20px;
+}
+
+header .detail-playback-heading span {
+    color: inherit;
+    font-weight: normal;
+    text-decoration: none;
+}
+
+header .detail-playback-heading .mapping {
+    margin-left: 4px;
+    padding-left: 13px;
+    border-left: 1px solid #676779;
+    font-size: 14px;
+}
+
+.detail-playback-heading .mapping strong {
+    color: #83d9ff;
+}
+
+header .detail-playback-heading .period {
+    font-size: 13px;
 }
 
 .detail-loading-overlay {
@@ -337,4 +404,35 @@ div.selected {
 
 #comments span {
     font-weight: bold;
+}
+
+.leaflet-bottom .detail-animation-caption {
+    margin-bottom: 34px;
+    max-width: min(32rem, calc(100vw - 40px));
+    max-height: 25vh;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    background: rgba(20, 24, 32, 0.9);
+    color: #fff;
+    font-size: 16px;
+    line-height: 1.4;
+    padding: 6px 10px;
+    border-radius: 4px;
+}
+
+.detail-animation-legend {
+    background: rgba(20, 24, 32, 0.9);
+    color: #fff;
+    padding: 4px 7px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.detail-animation-legend span {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 50%;
 }

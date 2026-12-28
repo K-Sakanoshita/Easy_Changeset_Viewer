@@ -29,6 +29,84 @@ window.onload = function () {
 
 // classic scripts で共有するDOM参照を、各要素の生成後に init() で代入する
 var mapid, mMapid, basemenu, view_btn, start_datetime, end_datetime, timezones, StatusView, comments;
+const DETAIL_EDIT_COLORS = { created: '#B7FF00', modified: '#FF00EA', deleted: '#FF0000' };
+
+function detailEditAction(edit) {
+    if (!edit) return 'edited';
+    if (edit.deleted) return 'deleted';
+    return edit.firstVersion === 1 ? 'created' : 'modified';
+}
+
+function detailFeatureStyle(feature, tagEdits) {
+    const color = DETAIL_EDIT_COLORS[detailEditAction(tagEdits.get(feature.properties?.id))];
+    return { color: color ?? '#0033FF', fillColor: color ?? '#FFCC00', weight: 3, fillOpacity: 0.3 };
+}
+
+function buildDetailHeader(title) {
+    const heading = document.createElement('div');
+    heading.className = 'detail-playback-heading';
+    const appName = document.createElement('strong');
+    appName.textContent = title.app;
+    const mapping = document.createElement('span');
+    mapping.className = 'mapping';
+    if (title.fallback) {
+        mapping.textContent = title.fallback;
+    } else {
+        const mapper = document.createElement('strong');
+        mapper.textContent = title.username;
+        mapping.append('Mapping by ', mapper);
+    }
+    heading.append(appName, mapping);
+    if (title.period) {
+        const period = document.createElement('span');
+        period.className = 'period';
+        period.textContent = title.period;
+        heading.append(period);
+    }
+    return heading;
+}
+
+function startSavedDetailAnimation(viewer) {
+    const data = JSON.parse(document.getElementById('animation-data').textContent);
+    Conf = { tile: data.tiles };
+    mMapid = document.getElementById('mMapid');
+    mMap = L.map(mMapid, {
+        preferCanvas: true, zoomControl: false, maxZoom: 21,
+        center: data.center, zoom: data.zoom, zoomSnap: 0.25, zoomDelta: 0.25
+    });
+    mMap.attributionControl.addAttribution('<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>');
+    viewer.savedAnimation = true;
+    if (data.tiles.GSI_ort) {
+        const photo = data.tiles.GSI_ort;
+        viewer.animationBasemap = L.tileLayer(photo.url, {
+            attribution: photo.copyright, maxNativeZoom: photo.maxNativeZoom, maxZoom: 21
+        });
+        viewer.animationPhotoCoverage = new Map();
+    }
+    viewer.detailTagEdits = new Map(data.edits);
+    viewer.detailChangesetTags = new Map(data.changesetTags);
+    viewer.screenshotParams = { changesetId: data.changesetId };
+    viewer.screenshotButton = {};
+    const pointToLayer = (_feature, latlng) => L.circleMarker(latlng, { radius: 4 });
+    viewer.detailLayer = L.geoJSON(data.geometry, {
+        pointToLayer, style: feature => detailFeatureStyle(feature, viewer.detailTagEdits)
+    }).addTo(mMap);
+    viewer.deletedDetailLayer = L.geoJSON(data.deletedGeometry, { pointToLayer });
+    const button = L.control({ position: 'topright' });
+    button.onAdd = () => {
+        viewer.animationButton = document.createElement('button');
+        viewer.animationButton.type = 'button';
+        viewer.animationButton.textContent = 'Animation';
+        viewer.animationButton.addEventListener('click', () => viewer.toggleDetailAnimation());
+        L.DomEvent.disableClickPropagation(viewer.animationButton);
+        return viewer.animationButton;
+    };
+    button.addTo(mMap);
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = () => document.getElementById('legend').content.firstElementChild.cloneNode(true);
+    legend.addTo(mMap);
+    viewer.toggleDetailAnimation();
+}
 
 /**
  * Helper that retrieves a required element by id.
@@ -98,9 +176,15 @@ class EasyChangeset {
         toggleControl.onAdd = () => {
             const div = L.DomUtil.create('div', 'leaflet-control-custom-button');
             div.setAttribute('data-html2canvas-ignore', '');
-            div.innerHTML = `<button type="button">Screenshot</button><button type="button">Close</button>`;
-            const [screenshotButton, closeButton] = div.children;
+            div.innerHTML = `<button type="button">Screenshot</button><button type="button">Animation</button><button type="button">Save</button><button type="button">Close</button>`;
+            const [screenshotButton, animationButton, saveButton, closeButton] = div.children;
             this.screenshotButton = screenshotButton;
+            this.animationButton = animationButton;
+            this.animationSaveButton = saveButton;
+            saveButton.disabled = true;
+            saveButton.addEventListener('click', () => this.saveDetailAnimation());
+            animationButton.disabled = true;
+            animationButton.addEventListener('click', () => this.toggleDetailAnimation());
             screenshotButton.disabled = true;
             screenshotButton.addEventListener('click', () => this.saveDetailScreenshot(screenshotButton));
             closeButton.addEventListener('click', () => this.closeDetail());
@@ -108,8 +192,28 @@ class EasyChangeset {
             return div;
         };
         toggleControl.addTo(mMap);
+        const legendControl = L.control({ position: 'bottomright' });
+        legendControl.onAdd = () => {
+            const legend = L.DomUtil.create('div', 'detail-animation-legend');
+            for (const [action, label] of [['created', 'Created'], ['modified', 'Modified']]) {
+                const row = document.createElement('div');
+                const swatch = document.createElement('span');
+                swatch.style.backgroundColor = DETAIL_EDIT_COLORS[action];
+                row.append(swatch, label);
+                legend.append(row);
+            }
+            return legend;
+        };
+        legendControl.addTo(mMap);
         // A Leaflet layer instance cannot be shared safely by two maps.
         createTileLayer(Conf.tile[def.tile], { crossOrigin: 'anonymous' }).addTo(mMap);
+        if (def.tile !== 'OSM_Standard' && Conf.tile.OSM_Standard) {
+            this.animationStreetMap = createTileLayer(Conf.tile.OSM_Standard, { zIndex: 2 });
+        }
+        if (Conf.tile.GSI_ort) {
+            this.animationBasemap = createTileLayer(Conf.tile.GSI_ort, { zIndex: 3 });
+            this.animationPhotoCoverage = new Map();
+        }
 
         // set datetime window
         let control = L.control({ position: "topleft" });			// Add BaseMenu
@@ -364,15 +468,17 @@ class EasyChangeset {
         }
     }
 
-    // 指定ユーザーの表示中ChangeSetの合同bboxを計算する（issue #9）
-    // 描画対象は抽出時点で確定するため、その後のパン/ズームに依存しない。
-    getDetailBbox(username) {
-        const PAD = 0.0005; // 境界のオブジェクトを漏らさないための余白(約50m)
-        const wrap = (lng) => ((lng + 180) % 360 + 360) % 360 - 180;
-        const mapper = cmapper.getMapperbyName(username);
-        const visible = mapper?.view
+    getVisibleMapperChangesets(username) {
+        return cmapper.getMapperbyName(username)?.view
             ? cchange.changesets.filter((el) => el.getAttribute("user") === username)
             : [];
+    }
+
+    // 指定ユーザーの表示中ChangeSetの合同bboxを計算する（issue #9）
+    // 描画対象は抽出時点で確定するため、その後のパン/ズームに依存しない。
+    getDetailBbox(visible) {
+        const PAD = 0.0005; // 境界のオブジェクトを漏らさないための余白(約50m)
+        const wrap = (lng) => ((lng + 180) % 360 + 360) % 360 - 180;
         let bbox;
         if (visible.length > 0) {
             // 経度を現在地の中心基準で正規化し、反経線をまたぐ場合も正しく合同する
@@ -405,12 +511,17 @@ class EasyChangeset {
     // チェンジセットの詳細を別地図上で表示する
     viewDetail(params) {
         if (!this.busy) {
+            this.stopDetailAnimation();
             this.busy = true;
             this.screenshotButton.disabled = true;
+            this.animationButton.disabled = true;
+            this.animationSaveButton.disabled = true;
             let buttons = document.querySelectorAll("#buttons button");
-            let spinner = document.getElementById("detailSpinner");
+            const spinner = document.getElementById("detailSpinner");
             const loadingOverlay = document.getElementById("detailLoading");
             const directChangeset = buttons.length === 0 && params.changesetId !== undefined;
+            const serverLabel = document.getElementById(directChangeset ? 'detailLoadingServer' : 'detailPopupServer');
+            if (serverLabel) serverLabel.textContent = 'Loading changeset details...';
             for (let button of buttons) { button.setAttribute("disabled", true); }
             if (spinner !== null) spinner.hidden = false;
             if (directChangeset) {
@@ -419,17 +530,43 @@ class EasyChangeset {
                 if (loadingOverlay !== null) loadingOverlay.hidden = false;
             }
             StatusView.innerHTML = "now working..";
-            const fetcher = new OSMChangesetPolygonFetcher();
+            const fetcher = new OSMChangesetPolygonFetcher((api, url) => {
+                if (serverLabel) serverLabel.textContent = `${api} · ${new URL(url).host}`;
+            });
             let request;
             if (params.changesetId !== undefined) {
                 request = fetcher.getFullDataFromChangeset(params.changesetId);
             } else if (params.username !== undefined) {
-                params.bbox = this.getDetailBbox(params.username);
+                const visible = this.getVisibleMapperChangesets(params.username);
+                params.bbox = this.getDetailBbox(visible);
+                params.latestClosedAt = visible.reduce((latest, changeset) => {
+                    if (changeset.getAttribute('open') !== 'false') return latest;
+                    const closedAt = Date.parse(changeset.getAttribute('closed_at'));
+                    return Number.isFinite(closedAt) ? Math.max(latest, closedAt) : latest;
+                }, -Infinity);
                 request = fetcher.getFullDataFromUserName(params);
             }
             if (request !== undefined) {
-                request.then(data => {
-                    easycs.writeGeoJSON(data, params.fitBounds === true);
+                request.then(({ geojson, deletedFeatures = [], tagEdits }) => {
+                    this.detailLayer?.remove();
+                    this.detailLayer = this.writeGeoJSON(geojson, params.fitBounds === true, tagEdits);
+                    this.deletedDetailLayer = L.geoJSON({ type: 'FeatureCollection', features: deletedFeatures }, {
+                        pointToLayer: this.detailLayer.options.pointToLayer
+                    });
+                    if (params.fitBounds && this.deletedDetailLayer.getBounds().isValid()) {
+                        mMap.fitBounds(this.detailLayer.getBounds().extend(this.deletedDetailLayer.getBounds()), {
+                            padding: [20, 20], maxZoom: Math.min(18, mMap.getMaxZoom())
+                        });
+                    }
+                    this.detailTagEdits = tagEdits;
+                    const ids = new Set(geojson.features.map(feature => String(feature.properties?.changeset)));
+                    if (params.changesetId !== undefined) ids.add(String(params.changesetId));
+                    this.detailChangesetTags = new Map(cchange.changesets.filter(changeset => ids.has(changeset.getAttribute('id')))
+                        .map(changeset => [changeset.getAttribute('id'), Object.fromEntries(
+                            Array.from(changeset.querySelectorAll('tag'))
+                                .filter(tag => ['comment', 'created_by'].includes(tag.getAttribute('k')))
+                                .map(tag => [tag.getAttribute('k'), tag.getAttribute('v')])
+                        )]));
                     this.screenshotParams = { tz: timezones.value, ...params };
                     this.screenshotButton.disabled = false;
                     this.syncChangesetUrl(params.changesetId);
@@ -446,6 +583,8 @@ class EasyChangeset {
                     if (spinner !== null) spinner.hidden = true;
                     if (directChangeset && loadingOverlay !== null) loadingOverlay.hidden = true;
                     this.busy = false;
+                    this.animationButton.disabled = !this.hasDetailAnimation();
+                    this.animationSaveButton.disabled = this.animationButton.disabled;
                     StatusView.innerHTML = "";
                 });
             } else {
@@ -550,6 +689,7 @@ class EasyChangeset {
 
     async saveDetailScreenshot(button) {
         button.disabled = true;
+        this.animationButton.disabled = true;
         try {
             const tiles = Array.from(mMapid.querySelectorAll('img.leaflet-tile'));
             const [title] = await Promise.all([this.screenshotTitle(this.screenshotParams), ...tiles.map(tile => tile.decode())]);
@@ -565,12 +705,388 @@ class EasyChangeset {
             console.error('Could not save detail screenshot', error);
             alert(LANG === 'ja' ? 'スクリーンショットを保存できませんでした。' : 'Could not save the screenshot.');
         } finally {
-            button.disabled = false;
+            button.disabled = this.busy || !this.detailLayer || !!this.detailAnimation;
+            this.animationButton.disabled = this.busy || !this.hasDetailAnimation();
         }
+    }
+
+    hasDetailAnimation() {
+        return !!(this.detailLayer?.getLayers().length || this.deletedDetailLayer?.getLayers().length);
+    }
+
+    async saveDetailAnimation() {
+        if (!this.hasDetailAnimation()) return;
+        this.animationSaveButton.disabled = true;
+        const view = this.detailAnimationView ?? { center: mMap.getCenter(), zoom: mMap.getZoom() };
+        const params = this.screenshotParams;
+        const changesetId = params.changesetId;
+        const data = JSON.stringify({
+            geometry: this.detailLayer.toGeoJSON(false),
+            deletedGeometry: this.deletedDetailLayer.toGeoJSON(false),
+            edits: [...this.detailTagEdits],
+            changesetTags: [...this.detailChangesetTags],
+            changesetId,
+            center: view.center,
+            zoom: view.zoom,
+            tiles: { GSI_ort: Conf.tile.GSI_ort }
+        }).replaceAll('<', '\\u003c');
+        const methods = ['toggleDetailAnimation', 'enableAnimationSpeedControls', 'focusAnimationFeature', 'updateAnimationBasemap',
+            'detailAnimationOutlines', 'stopDetailAnimation'].map(name => this[name].toString()).join(',\n');
+        const legend = mMapid.querySelector('.detail-animation-legend').outerHTML;
+        try {
+            const leafletBase = 'https://unpkg.com/leaflet@1.9.4/dist/';
+            const leafletAssets = ['leaflet.js', 'leaflet.css'].map(async asset => {
+                const response = await fetch(leafletBase + asset);
+                if (!response.ok) throw new Error(`Could not load ${asset}`);
+                return response.text();
+            });
+            const [title, leafletJs, leafletCss] = await Promise.all([this.screenshotTitle(params), ...leafletAssets]);
+            const heading = buildDetailHeader(title);
+            const html = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy Changeset Viewer — Animation</title>
+<style>
+${leafletCss.replace(/<\/style/gi, '<\\/style')}
+body {
+    margin:0; display:flex; flex-direction:column; height:100vh; height:100dvh;
+    background:#222233; color:white; font:16px system-ui,sans-serif;
+}
+.detail-playback-heading {
+    display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; box-sizing:border-box;
+    min-height:44px; padding:7px 12px; color:#c7c9d6; overflow-wrap:anywhere;
+}
+.detail-playback-heading > strong { color:#fff; font-size:20px; }
+.detail-playback-heading .mapping { margin-left:4px; padding-left:13px; border-left:1px solid #676779; font-size:14px; }
+.detail-playback-heading .mapping strong { color:#83d9ff; }
+.detail-playback-heading .period { font-size:13px; }
+#mMapid { flex:1; min-height:0; background:#222233; }
+button { font:inherit; padding:5px 10px; }
+.detail-animation-caption, .detail-animation-legend {
+    background:rgba(20,24,32,.9); color:white; padding:6px 10px; border-radius:4px;
+}
+.leaflet-bottom .detail-animation-caption {
+    margin-bottom:34px; max-width:min(32rem,calc(100vw - 40px));
+    max-height:25vh; overflow:hidden; overflow-wrap:anywhere; font-size:16px; line-height:1.4;
+}
+.detail-animation-legend { font-size:12px; }
+.detail-animation-legend span {
+    display:inline-block; width:8px; height:8px; margin-right:5px; border-radius:50%;
+}
+</style>
+<header>${heading.outerHTML}</header>
+<div id="mMapid" aria-label="Changeset animation"></div>
+<template id="legend">${legend}</template>
+<script id="animation-data" type="application/json">${data}</script>
+<script>${leafletJs.replace(/<\/script/gi, '<\\/script')}</script>
+<script>
+let mMap, mMapid, mapid, Conf;
+const DETAIL_EDIT_COLORS = ${JSON.stringify(DETAIL_EDIT_COLORS)};
+${detailEditAction.toString()}
+${detailFeatureStyle.toString()}
+const viewer = { ${methods} };
+${startSavedDetailAnimation.toString()}
+startSavedDetailAnimation(viewer);
+</script>
+</html>`;
+            const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = changesetId === undefined ? 'changeset-animation.html' : `changeset-${changesetId}-animation.html`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+            console.error('Could not save animation', error);
+            alert('Could not save the animation.');
+        } finally {
+            this.animationSaveButton.disabled = this.busy || !this.hasDetailAnimation();
+        }
+    }
+
+    toggleDetailAnimation() {
+        if (this.detailAnimation) {
+            this.stopDetailAnimation();
+            return;
+        }
+        const timestamp = layer => {
+            const { id, timestamp } = layer.feature.properties;
+            return Date.parse(this.detailTagEdits.get(id)?.timestamp ?? timestamp) || Infinity;
+        };
+        const layers = [...this.detailLayer.getLayers(), ...this.deletedDetailLayer.getLayers()]
+            .sort((a, b) => timestamp(a) - timestamp(b));
+        const changesets = new Map();
+        for (const layer of layers) {
+            const key = this.screenshotParams.changesetId ?? layer.feature.properties?.changeset ?? this.detailLayer;
+            if (!changesets.has(key)) changesets.set(key, []);
+            changesets.get(key).push(layer);
+        }
+        const frames = [];
+        for (const [changeset, group] of changesets) {
+            const id = this.screenshotParams.changesetId ?? changeset;
+            const tags = this.detailChangesetTags.get(String(id));
+            const comment = [tags?.comment, tags?.created_by && `in ${tags.created_by}`].filter(Boolean).join(' ');
+            const caption = comment || (typeof id !== 'object' ? `Changeset #${id}` : '');
+            for (const layer of group) frames.push({ layer, caption });
+        }
+        const captionPanel = L.DomUtil.create('div', 'detail-animation-caption');
+        captionPanel.setAttribute('data-html2canvas-ignore', '');
+        const captionTitle = document.createElement('strong');
+        const captionComment = document.createElement('div');
+        captionPanel.append(captionTitle, captionComment);
+        this.animationCaption = L.control({ position: 'bottomleft' });
+        this.animationCaption.onAdd = () => captionPanel;
+        this.animationCaption.addTo(mMap);
+        this.animationStreetMap?.addTo(mMap);
+        const animation = L.layerGroup().addTo(mMap);
+        this.detailAnimation = animation;
+        mapid?.classList.add('animation-background-hidden');
+        mMapid.classList.add('detail-animation-playing');
+        this.showAnimationHeader?.(animation);
+        this.enableAnimationSpeedControls?.();
+        const zoom = mMap.getZoom();
+        const handlers = ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard', 'tapHold']
+            .map(name => mMap[name]).filter(handler => handler?.enabled());
+        this.detailAnimationView = { center: mMap.getCenter(), zoom, handlers };
+        for (const handler of handlers) handler.disable();
+        this.detailLayer.remove();
+        this.animationButton.textContent = 'Stop';
+        this.screenshotButton.disabled = true;
+
+        let frame = 0;
+        const draw = () => {
+            const current = frames[frame++];
+            this.focusAnimationFeature(current.layer);
+            const properties = current.layer.feature.properties;
+            const edit = this.detailTagEdits.get(properties.id);
+            const tags = (edit?.deleted ? edit.previousTags : edit?.after) ?? {};
+            const key = ['highway', 'building', 'amenity', 'railway', 'waterway', 'landuse', 'natural', 'name']
+                .find(key => tags[key]) ?? Object.keys(tags)[0];
+            const action = detailEditAction(edit);
+            const color = DETAIL_EDIT_COLORS[action] ?? '#FFFFFF';
+            captionTitle.textContent = `${action} ${key ? `${key}=${tags[key]}` : properties.id}`;
+            captionComment.textContent = current.caption;
+            const outlines = this.detailAnimationOutlines(current.layer, animation, color);
+            const point = current.layer.getLatLng?.();
+            const pulse = point ? L.circleMarker(point, {
+                radius: 4,
+                color,
+                weight: 3,
+                fillColor: color,
+                fillOpacity: 0.6,
+                interactive: false
+            }).addTo(animation) : null;
+            const duration = 2000;
+            let previousTime = performance.now();
+            let elapsed = 0;
+            if (!outlines.length && !pulse) animation.addLayer(current.layer);
+            const render = now => {
+                // A frame timestamp can precede the start of a segment scheduled in that frame.
+                const frameTime = Math.max(previousTime, now);
+                const delta = frameTime - previousTime;
+                const boost = this.animationSpeedBoost?.(previousTime, frameTime) ?? 0;
+                elapsed += delta + boost;
+                previousTime = frameTime;
+                const progress = Math.min(1, elapsed / duration);
+                if (progress < 1) {
+                    const fade = edit?.deleted ? Math.min(1, 3 * (1 - progress)) : 1;
+                    if (pulse) {
+                        pulse.setRadius(4 + 9 * Math.sin(2 * Math.PI * progress) ** 2);
+                        pulse.setStyle({ opacity: fade, fillOpacity: fade * 0.6 });
+                    }
+                    for (const { line, points } of outlines) {
+                        const edge = Math.min(1, edit?.deleted ? progress * 1.5 : progress) * (points.length - 1);
+                        const index = Math.min(points.length - 2, Math.floor(edge));
+                        const from = points[index];
+                        const to = points[index + 1];
+                        const fraction = edge - index;
+                        line.setLatLngs([...points.slice(0, index + 1), [
+                            from.lat + (to.lat - from.lat) * fraction,
+                            from.lng + (to.lng - from.lng) * fraction
+                        ]]);
+                        if (edit?.deleted) line.setStyle({ opacity: fade });
+                    }
+                    this.detailAnimationFrame = requestAnimationFrame(render);
+                    return;
+                }
+                for (const { line } of outlines) animation.removeLayer(line);
+                if (pulse) animation.removeLayer(pulse);
+                animation.removeLayer(current.layer);
+                const finishedStyle = {
+                    color, fillColor: color, opacity: 0.5, fillOpacity: 0.15, interactive: false
+                };
+                if (!edit?.deleted) L.geoJSON(current.layer.feature, {
+                    style: finishedStyle,
+                    pointToLayer: (_feature, latlng) => L.circleMarker(latlng, {
+                        ...finishedStyle, radius: 4, fillOpacity: 0.5
+                    })
+                }).addTo(animation);
+                if (frame === frames.length) {
+                    this.detailAnimationTimer = setTimeout(() => this.stopDetailAnimation(), 900);
+                } else {
+                    draw();
+                }
+            };
+            this.detailAnimationFrame = requestAnimationFrame(render);
+        };
+        draw();
+    }
+
+    enableAnimationSpeedControls() {
+        const listeners = new AbortController();
+        const options = { signal: listeners.signal };
+        let shiftHeld = false;
+        let touchStart;
+        let boostStart = 0;
+        let boostEnd = 0;
+        const updateShift = event => {
+            if (event.key === 'Shift') shiftHeld = event.shiftKey;
+        };
+        window.addEventListener('keydown', updateShift, options);
+        window.addEventListener('keyup', updateShift, options);
+        window.addEventListener('blur', () => { shiftHeld = false; }, options);
+        mMapid.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch' || !event.isPrimary || event.target.closest('.leaflet-control')) return;
+            touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() };
+        }, options);
+        mMapid.addEventListener('pointerup', event => {
+            if (touchStart?.id !== event.pointerId) return;
+            const { x, y, time } = touchStart;
+            touchStart = null;
+            const now = performance.now();
+            if (event.target.closest('.leaflet-control') || now - time > 400 ||
+                Math.hypot(event.clientX - x, event.clientY - y) > 12) return;
+            if (now >= boostEnd) boostStart = now;
+            boostEnd = now + 2000;
+        }, options);
+        mMapid.addEventListener('pointercancel', () => { touchStart = null; }, options);
+        this.animationSpeedBoost = (from, to) => {
+            const boostedTime = shiftHeld ? to - from
+                : Math.max(0, Math.min(to, boostEnd) - Math.max(from, boostStart));
+            return 3 * boostedTime;
+        };
+        this.disableAnimationSpeedControls = () => {
+            listeners.abort();
+            this.animationSpeedBoost = null;
+        };
+    }
+
+    async showAnimationHeader(animation) {
+        const title = await this.screenshotTitle(this.screenshotParams);
+        if (this.detailAnimation !== animation) return;
+        const header = document.querySelector('body > header');
+        const original = [...header.childNodes];
+        const top = mMapid.style.top;
+        header.replaceChildren(buildDetailHeader(title));
+        const observer = new ResizeObserver(() => resize());
+        const resize = () => {
+            const height = header.getBoundingClientRect().height;
+            document.body.style.setProperty('--animation-header-height', `${height}px`);
+            mMapid.style.top = `${mapid.getBoundingClientRect().top + window.scrollY}px`;
+            mMap.invalidateSize({ pan: false });
+        };
+        observer.observe(header);
+        resize();
+        this.restoreAnimationHeader = () => {
+            observer.disconnect();
+            header.replaceChildren(...original);
+            document.body.style.removeProperty('--animation-header-height');
+            mMapid.style.top = top;
+            mMap.invalidateSize({ pan: false });
+        };
+    }
+
+    focusAnimationFeature(layer) {
+        const point = layer.getLatLng?.();
+        const bounds = layer.getBounds?.();
+        const target = point ?? (bounds?.isValid() ? bounds.getCenter() : null);
+        if (!target) return;
+        const maxZoom = Math.min(20, mMap.getMaxZoom());
+        const fitZoom = point ? maxZoom : mMap.getBoundsZoom(bounds, false, mMap.getSize().multiplyBy(0.35));
+        const zoom = Math.max(mMap.getMinZoom(), Math.min(maxZoom, fitZoom));
+        this.updateAnimationBasemap(target, zoom);
+        if (zoom === mMap.getZoom()) mMap.panTo(target, { animate: true, duration: 0.35 });
+        else mMap.flyTo(target, zoom, { duration: 0.35 });
+    }
+
+    updateAnimationBasemap(target, zoom) {
+        if (!this.animationBasemap) return;
+        const { url, maxNativeZoom } = Conf.tile.GSI_ort;
+        // Test local coverage even for features drawn from a zoomed-out view.
+        const z = Math.max(14, Math.min(Math.round(zoom), maxNativeZoom));
+        const tile = mMap.project(mMap.wrapLatLng(target), z).divideBy(256).floor();
+        const key = L.Util.template(url, { z, x: tile.x, y: tile.y });
+        if (!this.animationPhotoCoverage.has(key)) {
+            this.animationPhotoCoverage.set(key, new Promise(resolve => {
+                const image = new Image();
+                image.onload = () => resolve(true);
+                image.onerror = () => resolve(false);
+                image.src = key;
+            }));
+        }
+        const animation = this.detailAnimation;
+        this.animationPhotoTarget = key;
+        this.animationPhotoCoverage.get(key).then(available => {
+            if (this.detailAnimation !== animation || this.animationPhotoTarget !== key) return;
+            if (available) this.animationBasemap.addTo(mMap);
+            else this.animationBasemap.remove();
+        });
+    }
+
+    detailAnimationOutlines(layer, animation, color) {
+        if (layer instanceof L.LayerGroup) {
+            return layer.getLayers().flatMap(child => this.detailAnimationOutlines(child, animation, color));
+        }
+        if (!(layer instanceof L.Polyline)) return [];
+        const makeOutlines = latlngs => {
+            if (latlngs.length < 1) return [];
+            if (Array.isArray(latlngs[0])) return latlngs.flatMap(makeOutlines);
+            if (latlngs.length < 2) return [];
+            const points = layer instanceof L.Polygon ? [...latlngs, latlngs[0]] : latlngs;
+            const line = L.polyline([], {
+                color,
+                weight: layer.options.weight + 1,
+                interactive: false
+            });
+            animation.addLayer(line);
+            return [{ line, points }];
+        };
+        return makeOutlines(layer.getLatLngs());
+    }
+
+    stopDetailAnimation() {
+        if (!this.detailAnimation) return;
+        clearTimeout(this.detailAnimationTimer);
+        cancelAnimationFrame(this.detailAnimationFrame);
+        this.disableAnimationSpeedControls?.();
+        this.disableAnimationSpeedControls = null;
+        this.detailAnimation.remove();
+        this.animationCaption.remove();
+        this.animationCaption = null;
+        if (!this.savedAnimation) this.animationBasemap?.remove();
+        this.animationStreetMap?.remove();
+        this.detailAnimation = null;
+        mapid?.classList.remove('animation-background-hidden');
+        mMapid.classList.remove('detail-animation-playing');
+        this.restoreAnimationHeader?.();
+        this.restoreAnimationHeader = null;
+        const { center, zoom, handlers } = this.detailAnimationView;
+        mMap.stop().setView(center, zoom, { animate: false });
+        if (this.savedAnimation) this.updateAnimationBasemap(center, zoom);
+        for (const handler of handlers) handler.enable();
+        this.detailAnimationView = null;
+        this.detailLayer.addTo(mMap);
+        this.animationButton.textContent = 'Animation';
+        this.screenshotButton.disabled = false;
     }
 
     // チェンジセットの別地図表示を閉じる
     closeDetail() {
+        this.stopDetailAnimation();
+        this.detailLayer = null;
+        this.deletedDetailLayer = null;
+        this.animationButton.disabled = true;
+        this.animationSaveButton.disabled = true;
         //map.setView(mMap.getCenter());
         //map.setZoom(mMap.getZoom());
         mMap.eachLayer(function (layer) {
@@ -629,15 +1145,40 @@ class EasyChangeset {
         comments.scrollTo(0, comments.scrollHeight - comments.clientHeight);
     }
 
+    buildTagDiff(edit) {
+        const panel = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = 'Tag changes';
+        panel.append(title);
+        if (!edit || edit.before === null) {
+            panel.append(document.createElement('br'), 'Previous tags are unavailable in the loaded data.');
+            return panel;
+        }
+
+        const { before, after, firstVersion, lastVersion } = edit;
+        title.textContent = firstVersion === 1 ? `Tags on new object (v${lastVersion})`
+            : `Tag changes within this changeset (v${firstVersion} → v${lastVersion})`;
+        const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+        for (const key of keys) {
+            const oldValue = Object.hasOwn(before, key) ? before[key] : undefined;
+            const newValue = Object.hasOwn(after, key) ? after[key] : undefined;
+            if (oldValue === newValue) continue;
+            const row = document.createElement('div');
+            if (oldValue === undefined) row.textContent = `+ ${key}: ${newValue}`;
+            else if (newValue === undefined) row.textContent = `− ${key}: ${oldValue}`;
+            else row.textContent = `${key}: ${oldValue} → ${newValue}`;
+            panel.append(row);
+        }
+        if (panel.childElementCount === 1) {
+            panel.append(document.createElement('br'), 'No tag changes between these versions.');
+        }
+        return panel;
+    }
+
     // 指定したgeoJsonを地図上に描画
-    writeGeoJSON(geojsonData, fitBounds = false) {
+    writeGeoJSON(geojsonData, fitBounds, tagEdits) {
         let polygons = L.geoJSON(geojsonData, {
-            style: {
-                "fillColor": "#FFCC00",
-                "color": "#0033FF",
-                "weight": 3,
-                "fillOpacity": 0.3
-            },
+            style: feature => detailFeatureStyle(feature, tagEdits),
             pointToLayer: function (feature, latlng) {
                 return L.circleMarker(latlng, {
                     radius: 4
@@ -645,17 +1186,29 @@ class EasyChangeset {
             },
             onEachFeature: function (feature, layer) {
                 if (feature.properties) {
-                    let result = '', obj = feature.properties;
-                    for (let key in obj) {
-                        if (obj.hasOwnProperty(key)) {
-                            if (key == "id") {
-                                result += `${key}:<a href="https://osm.org/${obj[key]}" target="_blank">${obj[key]}</a><br>`;
-                            } else {
-                                result += `${key}:${obj[key]}<br>`;
-                            }
+                    const popup = document.createElement('div');
+                    const id = feature.properties.id;
+                    const edit = tagEdits.get(id);
+                    for (const [key, value] of Object.entries(feature.properties)) {
+                        const row = document.createElement('div');
+                        row.textContent = `${key}:`;
+                        if (key === 'id' && /^(node|way|relation)\/\d+$/.test(value)) {
+                            const link = document.createElement('a');
+                            link.href = `https://osm.org/${value}`;
+                            link.target = '_blank';
+                            link.rel = 'noopener';
+                            link.textContent = value;
+                            row.append(link);
+                        } else {
+                            row.append(String(value));
                         }
+                        popup.append(row);
                     }
-                    layer.bindPopup(result);
+                    layer.bindPopup(() => {
+                        const content = document.createElement('div');
+                        content.append(this.buildTagDiff(edit), document.createElement('hr'), popup);
+                        return content;
+                    }, { maxHeight: 280 });
                 }
             }
         });
@@ -672,6 +1225,7 @@ class EasyChangeset {
                 maxZoom: Math.min(18, mMap.getMaxZoom())
             });
         }
+        return polygons;
     }
 }
 const easycs = new EasyChangeset();
