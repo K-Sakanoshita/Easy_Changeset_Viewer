@@ -556,15 +556,11 @@ class EasyChangeset {
             if (request !== undefined) {
                 request.then(({ geojson, deletedFeatures = [], tagEdits }) => {
                     this.detailLayer?.remove();
-                    this.detailLayer = this.writeGeoJSON(geojson, params.fitBounds === true, tagEdits);
+                    this.detailLayer = this.createDetailLayer(geojson, tagEdits);
                     this.deletedDetailLayer = L.geoJSON({ type: 'FeatureCollection', features: deletedFeatures }, {
                         pointToLayer: this.detailLayer.options.pointToLayer
                     });
-                    if (params.fitBounds && this.deletedDetailLayer.getBounds().isValid()) {
-                        mMap.fitBounds(this.detailLayer.getBounds().extend(this.deletedDetailLayer.getBounds()), {
-                            padding: [20, 20], maxZoom: Math.min(18, mMap.getMaxZoom())
-                        });
-                    }
+                    this.showDetailLayers(params.fitBounds === true);
                     this.detailTagEdits = tagEdits;
                     const ids = new Set(geojson.features.map(feature => String(feature.properties?.changeset)));
                     if (params.changesetId !== undefined) ids.add(String(params.changesetId));
@@ -577,7 +573,6 @@ class EasyChangeset {
                     this.screenshotParams = { tz: timezones.value, ...params };
                     this.screenshotButton.disabled = false;
                     this.syncChangesetUrl(params.changesetId);
-                    mMap.invalidateSize();
                 }).catch(error => {
                     const message = error?.message || String(error);
                     if (/(timeout|timed out|time out|504|524)/i.test(`${error?.name || ""} ${message}`)) {
@@ -1095,17 +1090,13 @@ startSavedDetailAnimation(viewer);
     // チェンジセットの別地図表示を閉じる
     closeDetail() {
         this.stopDetailAnimation();
+        mMap.closePopup();
+        // Keep Leaflet's Canvas renderer attached across detail views.
+        this.detailLayer?.remove();
         this.detailLayer = null;
         this.deletedDetailLayer = null;
         this.animationButton.disabled = true;
         this.animationSaveButton.disabled = true;
-        //map.setView(mMap.getCenter());
-        //map.setZoom(mMap.getZoom());
-        mMap.eachLayer(function (layer) {
-            if (!(layer instanceof L.TileLayer)) {
-                mMap.removeLayer(layer);
-            }
-        });
         mMapid.style.display = 'none';
         this.syncChangesetUrl(null);
     }
@@ -1187,9 +1178,8 @@ startSavedDetailAnimation(viewer);
         return panel;
     }
 
-    // 指定したgeoJsonを地図上に描画
-    writeGeoJSON(geojsonData, fitBounds, tagEdits) {
-        let polygons = L.geoJSON(geojsonData, {
+    createDetailLayer(geojsonData, tagEdits) {
+        return L.geoJSON(geojsonData, {
             style: feature => detailFeatureStyle(feature, tagEdits),
             pointToLayer: function (feature, latlng) {
                 return L.circleMarker(latlng, {
@@ -1224,20 +1214,23 @@ startSavedDetailAnimation(viewer);
                 }
             }
         });
-        if (!fitBounds) {
-            const center = map.getCenter();
-            mMap.setView(center, map.getZoom());
-        }
-        polygons.addTo(mMap);
+    }
+
+    showDetailLayers(fitBounds) {
         mMapid.style.display = 'block';
-        mMap.invalidateSize();
-        if (fitBounds && polygons.getBounds().isValid()) {
-            mMap.fitBounds(polygons.getBounds(), {
-                padding: [20, 20],
-                maxZoom: Math.min(18, mMap.getMaxZoom())
-            });
+        // Canvas needs the visible container size and final view before layers are attached.
+        mMap.invalidateSize({ pan: false });
+        if (fitBounds) {
+            const bounds = this.detailLayer.getBounds().extend(this.deletedDetailLayer.getBounds());
+            if (bounds.isValid()) {
+                mMap.fitBounds(bounds, {
+                    padding: [20, 20], maxZoom: Math.min(18, mMap.getMaxZoom()), animate: false
+                });
+            }
+        } else {
+            mMap.setView(map.getCenter(), map.getZoom(), { animate: false });
         }
-        return polygons;
+        this.detailLayer.addTo(mMap);
     }
 }
 const easycs = new EasyChangeset();
