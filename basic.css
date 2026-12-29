@@ -154,7 +154,8 @@ div.mMapid.detail-animation-playing {
 .detail-playback-heading {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
+    align-content: center;
     gap: 4px 10px;
     box-sizing: border-box;
     min-height: 44px;
@@ -172,6 +173,7 @@ div.mMapid.detail-animation-playing {
 header .detail-playback-heading span {
     color: inherit;
     font-weight: normal;
+    height: auto;
     text-decoration: none;
 }
 

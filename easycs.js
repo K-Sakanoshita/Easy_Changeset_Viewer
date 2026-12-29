@@ -756,7 +756,7 @@ body {
     background:#222233; color:white; font:16px system-ui,sans-serif;
 }
 .detail-playback-heading {
-    display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; box-sizing:border-box;
+    display:flex; flex-wrap:wrap; align-items:baseline; align-content:center; gap:4px 10px; box-sizing:border-box;
     min-height:44px; padding:7px 12px; color:#c7c9d6; overflow-wrap:anywhere;
 }
 .detail-playback-heading > strong { color:#fff; font-size:20px; }
