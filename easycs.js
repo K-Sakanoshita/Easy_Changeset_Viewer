@@ -692,17 +692,35 @@ class EasyChangeset {
     async saveDetailScreenshot(button) {
         button.disabled = true;
         this.animationButton.disabled = true;
-        try {
+        const image = (async () => {
             const tiles = Array.from(mMapid.querySelectorAll('img.leaflet-tile'));
             const [title] = await Promise.all([this.screenshotTitle(this.screenshotParams), ...tiles.map(tile => tile.decode())]);
             const canvas = await window.html2canvas(mMapid, {
                 useCORS: true,
                 logging: false
             });
+            return this.addScreenshotTitle(canvas, title);
+        })();
+        // Start the clipboard write while the click still has user activation.
+        const copy = navigator.clipboard?.write && typeof ClipboardItem !== 'undefined'
+            ? navigator.clipboard.write([new ClipboardItem({
+                'image/png': image.then(canvas => new Promise((resolve, reject) => {
+                    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG conversion failed')), 'image/png');
+                }))
+            })]).then(() => true, error => {
+                console.error('Could not copy detail screenshot', error);
+                return false;
+            })
+            : Promise.resolve(false);
+        try {
+            const canvas = await image;
             const link = document.createElement('a');
             link.download = 'changeset-detail.png';
-            link.href = this.addScreenshotTitle(canvas, title).toDataURL('image/png');
+            link.href = canvas.toDataURL('image/png');
             link.click();
+            if (!await copy) {
+                alert(LANG === 'ja' ? '画像をダウンロードしましたが、クリップボードにコピーできませんでした。' : 'The image was downloaded, but could not be copied to the clipboard.');
+            }
         } catch (error) {
             console.error('Could not save detail screenshot', error);
             alert(LANG === 'ja' ? 'スクリーンショットを保存できませんでした。' : 'Could not save the screenshot.');
