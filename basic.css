@@ -6,10 +6,9 @@ body {
     margin: 0px;
 }
 
-header span {
+header > a > span {
     color: #ffffff;
-    font-size: 18px;
-    font-weight: bold;
+    font: bold 20px sans-serif;
     height: 30px;
     text-decoration: underline;
 }
@@ -83,9 +82,8 @@ button {
     font-size: 14px !important;
 }
 
-.author {
-    font-size: 12px;
-    font-weight: normal;
+header > .author {
+    font: 14px sans-serif;
 }
 
 .info {
