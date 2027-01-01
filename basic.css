@@ -25,7 +25,8 @@ a:hover {
     text-decoration: underline;
 }
 
-button {
+button,
+.explore-area > summary {
     margin: 6px;
     padding: 4px;
     font-size: 120%;
@@ -92,7 +93,8 @@ header > .author {
     font: 14px sans-serif;
 }
 
-.info {
+.info,
+.explore-area[open] {
     background-color: rgba(0, 0, 32, 0.5);
     border: solid 1px;
     border-radius: 4px;
@@ -102,6 +104,40 @@ header > .author {
     overflow-x: hidden;
     max-height: 30vh;
     max-width: 50vw;
+}
+
+.explore-area {
+    width: max-content;
+    max-width: calc(100vw - 20px);
+    font-family: sans-serif;
+}
+
+.explore-area[open] {
+    max-width: calc(100vw - 20px);
+    overflow-y: auto;
+}
+
+.explore-area > summary {
+    cursor: pointer;
+    color: ButtonText;
+    background: ButtonFace;
+    border: 2px outset ButtonBorder;
+    border-radius: 2px;
+}
+
+.explore-area > div {
+    padding: 0 6px 6px;
+}
+
+.leaflet-container .explore-area a {
+    display: block;
+    padding: 4px;
+    color: #eeeeff;
+}
+
+.explore-area[hidden],
+.detail-animation-playing .explore-area {
+    display: none;
 }
 
 @media (max-width: 700px) {
