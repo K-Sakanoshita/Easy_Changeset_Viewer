@@ -160,20 +160,25 @@ class EasyChangeset {
             const photo = Conf.animationPhoto;
             layer[photo.name] = createTileLayer(photo, { minZoom: photo.minZoom });
         }
+        const initialView = L.Hash.parseHash(location.hash);
+        const initialBounds = osmAreaLinks.parseBounds(params.get('bbox'));
         map = L.map('mapid', {
-            "zoomControl": false, "center": def.DefaultCenter, "zoom": def.Zoom, "minZoom": def.MinZoom,
-            "zoomSnap": def.ZoomSnap, "zoomDelta": def.ZoomSnap
+            zoomControl: false, center: initialView?.center ?? def.DefaultCenter,
+            zoom: initialView?.zoom ?? def.Zoom, minZoom: def.MinZoom, maxZoom: def.MaxZoom,
+            zoomSnap: def.ZoomSnap, zoomDelta: def.ZoomSnap
         });
+        new L.Hash(map);
+        if (initialBounds) osmAreaLinks.fit(map, initialBounds, true);
+        // Start tile requests after the initial view has been resolved.
         L.control.layers(layer, null, { position: 'bottomright' }).addTo(map);
         maps[0].addTo(map);
-        new L.Hash(map);
 
         // make miniMap
         mMap = L.map('mMapid', {
             // 保存時も詳細地図のベクターを同じ位置に描画する。
             "preferCanvas": true,
-            "zoomControl": false, "center": def.DefaultCenter, "zoom": def.Zoom, "minZoom": def.MinZoom,
-            "zoomSnap": def.ZoomSnap, "zoomDelta": def.ZoomSnap
+            zoomControl: false, center: map.getCenter(), zoom: map.getZoom(), minZoom: def.MinZoom,
+            zoomSnap: def.ZoomSnap, zoomDelta: def.ZoomSnap
         });
         const toggleControl = L.control({ position: 'topright' });
         toggleControl.onAdd = () => {
@@ -301,20 +306,18 @@ class EasyChangeset {
                 end: areaInputTime(detail.eddate, detail.tz, true)
             };
         }, true);
-        this.runUrlParameters();
+        this.runUrlParameters(initialBounds);
     }
 
     // 外部連携用URLパラメータを実行する
-    runUrlParameters() {
+    runUrlParameters(bounds) {
         const changesetId = params.get("changeset");
         if (/^[1-9]\d*$/.test(changesetId ?? '') && Number.isSafeInteger(Number(changesetId))) {
             this.viewDetail({ changesetId, fitBounds: true });
             return;
         }
 
-        const bounds = osmAreaLinks.parseBounds(params.get("bbox"));
         if (bounds) {
-            osmAreaLinks.fit(map, bounds, true);
             this.requestedBounds = bounds;
             map.once('moveend', () => {
                 this.requestedBounds = null;
