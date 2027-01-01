@@ -42,7 +42,7 @@ button,
     background: ButtonFace;
     border: 1px solid ButtonBorder;
     border-radius: 4px;
-    font: bold 1.2rem Arial, sans-serif;
+    font: bold 1rem Arial, sans-serif;
 }
 
 .button_right {
