@@ -78,6 +78,12 @@ button {
     }
 }
 
+#mappers,
+#comments,
+.leaflet-popup-content {
+    font-family: sans-serif;
+}
+
 .leaflet-popup-content {
     font-size: 14px !important;
 }
