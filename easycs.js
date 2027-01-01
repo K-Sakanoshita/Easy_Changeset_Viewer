@@ -301,9 +301,6 @@ class EasyChangeset {
                 end: areaInputTime(detail.eddate, detail.tz, true)
             };
         }, true);
-        document.querySelector('header').append(osmAreaLinks.menu(
-            ['whats', 'building', 'time'], () => null, { about: true }
-        ));
         this.runUrlParameters();
     }
 

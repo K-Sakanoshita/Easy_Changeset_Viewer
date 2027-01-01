@@ -50,9 +50,9 @@
 * `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?changeset=123456789`
 * `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?autorun=1&bbox=135.45,34.65,135.55,34.75&from=2026-12-25&to=2026-12-26`
 
-## この地域をもっと調べる
+## Explore this area (Japan)
 
-日本周辺を表示しているとき、通常地図と詳細地図のメニューから、次の地図を別タブで開けます。ヘッダーの「関連サービス」からも各サイトのトップに移動できます。
+日本周辺を表示しているとき、通常地図と詳細地図のメニューから、次の地図を別タブで開けます。
 
 * [OSM What's New Japan](https://whatsnew.openacrossbase.net/) に `lat`・`lon`・`zoom` を渡し、最近の更新を表示します。完了した検索が日本時間の丸一日単位の範囲で、直近365日かつ昨日までの集計期間に収まる場合は `from/to` も渡します。
 * [建物カバー率マップ](https://armd-02.github.io/osm-building-completeness/mesh-coverage.html) に `#zoom/lat/lon` を渡します。

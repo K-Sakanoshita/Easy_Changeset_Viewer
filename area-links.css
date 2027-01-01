@@ -11,33 +11,7 @@
 .osm-area-links > div { padding: 0 5px 5px; }
 .osm-area-links a { display: block; padding: 6px; color: #126144; text-decoration: underline; }
 .osm-area-links a:hover, .osm-area-links a:focus-visible { background: #e4f1e9; }
-.osm-area-links small { display: block; color: #3e5549; }
 
 .leaflet-container .osm-area-links a { color: #126144; }
 .osm-area-links[hidden],
 .detail-animation-playing .explore-area { display: none; }
-header > .osm-area-links {
-  display: inline-block;
-  position: relative;
-  z-index: 1100;
-  margin: 2px 6px;
-  vertical-align: middle;
-}
-header > .osm-area-links > div {
-  position: absolute;
-  right: 0;
-  width: max-content;
-  max-width: min(270px, calc(100vw - 24px));
-  box-sizing: border-box;
-  background: #fff;
-  border: 1px solid #9cad9f;
-  border-radius: 7px;
-}
-@media (max-width: 520px) {
-  header > .osm-area-links > div {
-    position: fixed;
-    left: 6px;
-    right: auto;
-    width: min(270px, calc(100vw - 12px));
-  }
-}

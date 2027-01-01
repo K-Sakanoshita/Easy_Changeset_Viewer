@@ -2,10 +2,10 @@
   'use strict';
 
   const services = {
-    whats: ['https://whatsnew.openacrossbase.net/', 'See recent updates', 'OSM What’s New Japan'],
-    ecv: ['https://k-sakanoshita.github.io/Easy_Changeset_Viewer/', 'Explore edits', 'Easy Changeset Viewer'],
-    building: ['https://armd-02.github.io/osm-building-completeness/mesh-coverage.html', 'Check building coverage', 'OSM Building Coverage'],
-    time: ['https://timemap.openacrossbase.net/', 'Compare historical maps', 'TimeMapTravel Japan'],
+    whats: ['https://whatsnew.openacrossbase.net/', 'See recent updates'],
+    ecv: ['https://k-sakanoshita.github.io/Easy_Changeset_Viewer/', 'Explore edits'],
+    building: ['https://armd-02.github.io/osm-building-completeness/mesh-coverage.html', 'Check building coverage'],
+    time: ['https://timemap.openacrossbase.net/', 'Compare historical maps'],
   };
 
   function parseBounds(value) {
@@ -55,11 +55,11 @@
     return url;
   }
 
-  function link(name, getView, {about = false, extras = () => ({})} = {}) {
+  function link(name, getView, {extras = () => ({})} = {}) {
     const anchor = document.createElement('a');
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
-    anchor.textContent = services[name][about ? 2 : 1];
+    anchor.textContent = services[name][1];
     const update = () => { anchor.href = urlFor(name, getView(), extras(name)); };
     update();
     anchor.addEventListener('pointerdown', update);
@@ -69,26 +69,13 @@
     return anchor;
   }
 
-  function menu(names, getView, {about = false, extras, title} = {}) {
+  function menu(names, getView, {extras, title} = {}) {
     const menu = document.createElement('details');
     menu.className = 'osm-area-links';
     const summary = document.createElement('summary');
-    summary.textContent = title || (about ? 'Related services' : 'Explore this area');
+    summary.textContent = title || 'Explore this area';
     const list = document.createElement('div');
-    for (const name of names) list.append(link(name, getView, {about, extras}));
-    if (about) {
-      const descriptions = {
-        whats: 'Recent additions and updates in Japan',
-        ecv: 'Inspect changesets in detail',
-        building: 'Building coverage in Japan',
-        time: 'Historical maps of Japan',
-      };
-      [...list.children].forEach((anchor, index) => {
-        const description = document.createElement('small');
-        description.textContent = descriptions[names[index]];
-        anchor.append(description);
-      });
-    }
+    for (const name of names) list.append(link(name, getView, {extras}));
     menu.append(summary, list);
     return menu;
   }
