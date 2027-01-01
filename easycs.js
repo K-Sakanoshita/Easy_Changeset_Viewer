@@ -5,8 +5,8 @@
 var map, mMap;				// leaflet map object
 var Conf = {};			// Config Praams
 var basic = new Basic();
-const LANG = (window.navigator.userLanguage || window.navigator.language || window.navigator.browserLanguage).substr(0, 2) == "ja" ? "ja" : "en";
 const params = new URLSearchParams(window.location.search);
+const LANG = (params.get('lang') || window.navigator.language || 'en').startsWith('ja') ? 'ja' : 'en';
 
 // initialize leaflet
 window.onload = function () {
@@ -257,6 +257,7 @@ class EasyChangeset {
         const requestedZone = params.get("timezn");
         const zone = period?.zone ?? (Number.isFinite(areaTimezoneOffset(requestedZone)) ? requestedZone : "+09:00");
         const now = Date.now() + areaTimezoneOffset(zone);
+        start_datetime.step = end_datetime.step = "1";
         start_datetime.value = period?.start ?? new Date(now - 2 * AREA_DAY).toISOString().slice(0, 16);
         end_datetime.value = period?.end ?? new Date(now).toISOString().slice(0, 16);
         const updateDatetimeLimits = () => {
@@ -286,6 +287,11 @@ class EasyChangeset {
         };
         addSelect("timezones", zone, zone);
         timezones.value = zone;
+        this.linkedSearchEnd = period?.exactEnd != null
+            ? { time: period.exactEnd, value: end_datetime.value, zone }
+            : null;
+        end_datetime.addEventListener('change', () => { this.linkedSearchEnd = null; });
+        timezones.addEventListener('change', () => { this.linkedSearchEnd = null; });
 
         addAreaSearchMenu(map, () => this.lastAreaSearch);
         addAreaSearchMenu(mMap, () => {
@@ -458,11 +464,18 @@ class EasyChangeset {
         });
     }
 
+    searchEndTime() {
+        const linked = this.linkedSearchEnd;
+        return linked?.value === end_datetime.value && linked.zone === timezones.value
+            ? linked.time
+            : areaInputTime(end_datetime.value, timezones.value, true);
+    }
+
     // チェンジセットを取得して表示する
     viewChangeset({ autorun = false, bounds = this.requestedBounds } = {}) {
         if (!start_datetime.reportValidity() || !end_datetime.reportValidity()) return;
         const start = areaInputTime(start_datetime.value, timezones.value);
-        const end = areaInputTime(end_datetime.value, timezones.value, true);
+        const end = this.searchEndTime();
         if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
             this.writeComment("The end date/time must be later than the start date/time. Please check the inputs.");
             return;

@@ -40,7 +40,7 @@
 * `bbox=west,south,east,north`: WGS84の十進度で指定します。有効な `changeset` があれば詳細表示を優先し、次に `bbox`、最後に既存の地図ハッシュを使います。自動検索では指定された `bbox` をそのまま使います。反経線をまたぐ指定はこの形式では受け付けません。
 * `autorun=1` の上限は、東西・南北ともに0.5度、期間は31日、OSM APIへの要求は10回です。上限に達した場合は範囲や期間の調整を案内します。
 * `from=YYYY-MM-DD&to=YYYY-MM-DD`: 日本時間の開始日00:00から終了日23:59:59までを検索期間に設定します。
-* `sttime` と `edtime` は秒単位で、`timezn` は `%2B09%3A00` のようにURLエンコードしたUTCオフセットです。有効な組は `from/to` より優先します。従来URLの端末ローカル時刻による解釈を維持します。UTCのUnix時刻を渡す場合は `timebasis=utc` を指定してください。検索は画面上の分単位で、終了分の59秒まで含みます。
+* `sttime` と `edtime` は秒単位で、`timezn` は `%2B09%3A00` のようにURLエンコードしたUTCオフセットです。有効な組は `from/to` より優先します。従来URLの端末ローカル時刻による解釈を維持します。UTCのUnix時刻を渡す場合は `timebasis=utc` を指定してください。秒を省略して入力した場合、終了分の59秒まで含みます。
 * URLパラメータはページ初期化後も保持されます。
 
 使用例:
@@ -171,3 +171,15 @@
 
 2026/12/30
 * 「Screenshot」で、PNGのダウンロードと同時に同じ画像をクリップボードへコピーできるようにしました。
+
+## Related maps and shared URLs
+
+`?bbox=135.49,34.68,135.51,34.70#14/34.69/135.50` fits a WGS84 west/south/east/north
+rectangle ahead of the hash and searches within that rectangle. Panning or zooming uses the current map.
+A valid `?changeset=ID` opens that edit directly. `autorun=1` requires a valid area no more than
+0.5° across each axis, a period of at most 31 days, and stops after ten API pages. Zoom in or narrow the period if the limit is reached.
+For linked UTC epoch seconds, pass `sttime=...`, `edtime=...`, `timezn=%2B09%3A00`
+and `timebasis=utc`. Existing links without `timebasis` retain their browser-local decoding.
+Whole days in JST within the collection window can be carried to What’s New Japan. Links to the
+three Japan-focused services are available on the search and detail maps.
+[Shared specification](https://github.com/armd-02/osm-whatsnew-japan/issues/7)
