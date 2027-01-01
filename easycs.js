@@ -252,16 +252,12 @@ class EasyChangeset {
             view_btn.addEventListener("touchstart", (e) => { this.viewChangeset() });
         };
 
-        if (params.get("sttime") !== null && params.get("edtime") !== null) {
-            start_datetime.value = basic.formatDate(new Date(parseInt(params.get("sttime")) * 1000), "YYYY-MM-DDThh:mm");
-            end_datetime.value = basic.formatDate(new Date(parseInt(params.get("edtime")) * 1000), "YYYY-MM-DDThh:mm");
-            timezones.value = params.get("timezn");
-        } else {
-            let nd = new Date();
-            let od = new Date(new Date().setDate(new Date().getDate() - 2));
-            start_datetime.value = basic.formatDate(od, "YYYY-MM-DDThh:mm");
-            end_datetime.value = basic.formatDate(nd, "YYYY-MM-DDThh:mm");
-        }
+        const period = areaUrlPeriod(params);
+        const now = new Date();
+        const twoDaysAgo = new Date(now);
+        twoDaysAgo.setDate(now.getDate() - 2);
+        start_datetime.value = period?.start ?? basic.formatDate(twoDaysAgo, "YYYY-MM-DDThh:mm");
+        end_datetime.value = period?.end ?? basic.formatDate(now, "YYYY-MM-DDThh:mm");
         const updateDatetimeLimits = () => {
             start_datetime.max = end_datetime.value;
             end_datetime.min = start_datetime.value;
@@ -287,8 +283,10 @@ class EasyChangeset {
             num = (i < 0 ? "-" : "+") + num;
             addSelect("timezones", num, num);
         };
-        let timezn = params.get("timezn");
-        timezones.value = timezn == "" || timezn == null ? "+09:00" : params.get("timezn");
+        const requestedZone = params.get("timezn");
+        const zone = period?.zone ?? (Number.isFinite(areaTimezoneOffset(requestedZone)) ? requestedZone : "+09:00");
+        addSelect("timezones", zone, zone);
+        timezones.value = zone;
 
         this.runUrlParameters();
     }
@@ -296,17 +294,18 @@ class EasyChangeset {
     // 外部連携用URLパラメータを実行する
     runUrlParameters() {
         const changesetId = params.get("changeset");
-        if (changesetId !== null) {
-            if (/^[1-9]\d*$/.test(changesetId)) {
-                this.viewDetail({ changesetId: changesetId, fitBounds: true });
-            } else {
-                this.writeComment("The changeset parameter must be a positive integer.");
-            }
+        if (/^[1-9]\d*$/.test(changesetId ?? '') && Number.isSafeInteger(Number(changesetId))) {
+            this.viewDetail({ changesetId, fitBounds: true });
             return;
         }
 
+        const bounds = parseAreaBounds(params.get("bbox"));
+        if (bounds) {
+            const [west, south, east, north] = bounds;
+            map.fitBounds([[south, west], [north, east]], { animate: false, maxZoom: Conf.default.MaxZoom, padding: [2, 2] });
+        }
         if (params.get("autorun") === "1") {
-            this.viewChangeset();
+            this.viewChangeset({ autorun: true, bounds });
         }
     }
 
@@ -438,12 +437,18 @@ class EasyChangeset {
     }
 
     // チェンジセットを取得して表示する
-    viewChangeset() {
+    viewChangeset({ autorun = false, bounds = null } = {}) {
         if (!start_datetime.reportValidity() || !end_datetime.reportValidity()) return;
-        const startDate = basic.parseDateTime(start_datetime.value);
-        const endDate = basic.parseDateTime(end_datetime.value);
-        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime()) || endDate < startDate) {
+        const start = areaInputTime(start_datetime.value, timezones.value);
+        const end = areaInputTime(end_datetime.value, timezones.value, true);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
             this.writeComment("The end date/time must be later than the start date/time. Please check the inputs.");
+            return;
+        }
+        if (autorun && !canAutorunArea(bounds ?? parseAreaBounds(areaMapBounds(map).join(',')), start, end)) {
+            this.writeComment(LANG === 'ja'
+                ? '自動検索には東西・南北各2度以内、31日以内の範囲を指定してください。地図を拡大し、期間を調整してから View を押してください。'
+                : 'Automatic search requires an area within 2° by 2° and a period within 31 days. Zoom in, adjust the dates, and press View.');
             return;
         }
         if (!this.busy) {
@@ -454,7 +459,7 @@ class EasyChangeset {
             map.setView({ lat: ll.lat, lng: calcLng(ll.lng) });
             cmapper.clearMapper();
             cmarker.clearMarker();
-            cchange.readChangeset().then(changesets => {
+            cchange.readChangeset(bounds ?? areaMapBounds(map), start, end, autorun).then(changesets => {
                 cmapper.makeMappers(changesets);
                 cmarker.writeMarkers(changesets);
                 cmapper.writeMappers();
