@@ -33,6 +33,18 @@ button,
     font-weight: bold;
 }
 
+#mappers button,
+.explore-area > summary {
+    appearance: none;
+    box-sizing: border-box;
+    cursor: pointer;
+    color: ButtonText;
+    background: ButtonFace;
+    border: 1px solid ButtonBorder;
+    border-radius: 4px;
+    font: bold 1.2rem Arial, sans-serif;
+}
+
 .button_right {
     text-align: right;
 }
@@ -115,14 +127,6 @@ header > .author {
 .explore-area[open] {
     max-width: calc(100vw - 20px);
     overflow-y: auto;
-}
-
-.explore-area > summary {
-    cursor: pointer;
-    color: ButtonText;
-    background: ButtonFace;
-    border: 2px outset ButtonBorder;
-    border-radius: 2px;
 }
 
 .explore-area > div {
