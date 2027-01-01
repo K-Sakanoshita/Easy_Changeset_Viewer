@@ -2,10 +2,10 @@
   'use strict';
 
   const services = {
-    whats: ['https://whatsnew.openacrossbase.net/', 'この地域の最近の更新を見る', 'See recent updates', 'OSM What’s New Japan'],
-    ecv: ['https://k-sakanoshita.github.io/Easy_Changeset_Viewer/', 'この地域の編集内容を調べる', 'Explore edits', 'Easy Changeset Viewer'],
-    building: ['https://armd-02.github.io/osm-building-completeness/mesh-coverage.html', '建物の登録状況を調べる', 'Check building coverage', '建物カバー率マップ'],
-    time: ['https://timemap.openacrossbase.net/', '昔の地図と見比べる', 'Compare historical maps', '少し昔の地図を見てみよう'],
+    whats: ['https://whatsnew.openacrossbase.net/', 'See recent updates', 'OSM What’s New Japan'],
+    ecv: ['https://k-sakanoshita.github.io/Easy_Changeset_Viewer/', 'Explore edits', 'Easy Changeset Viewer'],
+    building: ['https://armd-02.github.io/osm-building-completeness/mesh-coverage.html', 'Check building coverage', 'OSM Building Coverage'],
+    time: ['https://timemap.openacrossbase.net/', 'Compare historical maps', 'TimeMapTravel Japan'],
   };
 
   function parseBounds(value) {
@@ -55,11 +55,11 @@
     return url;
   }
 
-  function link(name, getView, {language = 'ja', about = false, extras = () => ({})} = {}) {
+  function link(name, getView, {about = false, extras = () => ({})} = {}) {
     const anchor = document.createElement('a');
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
-    anchor.textContent = about ? services[name][3] : services[name][language === 'ja' ? 1 : 2];
+    anchor.textContent = services[name][about ? 2 : 1];
     const update = () => { anchor.href = urlFor(name, getView(), extras(name)); };
     update();
     anchor.addEventListener('pointerdown', update);
@@ -69,25 +69,23 @@
     return anchor;
   }
 
-  function menu(names, getView, {language = 'ja', about = false, extras, title} = {}) {
+  function menu(names, getView, {about = false, extras, title} = {}) {
     const menu = document.createElement('details');
     menu.className = 'osm-area-links';
     const summary = document.createElement('summary');
-    summary.textContent = title || (about
-      ? (language === 'ja' ? '関連サービス' : 'Related services')
-      : (language === 'ja' ? 'この地域をもっと調べる' : 'Explore this area'));
+    summary.textContent = title || (about ? 'Related services' : 'Explore this area');
     const list = document.createElement('div');
-    for (const name of names) list.append(link(name, getView, {language, about, extras}));
+    for (const name of names) list.append(link(name, getView, {about, extras}));
     if (about) {
       const descriptions = {
-        whats: ['最近のOSM地物の追加・更新', 'Recent additions and updates in Japan'],
-        ecv: ['チェンジセットごとの編集内容', 'Inspect changesets in detail'],
-        building: ['建物の登録状況（日本）', 'Building coverage in Japan'],
-        time: ['年代別の地図（日本）', 'Historical maps of Japan'],
+        whats: 'Recent additions and updates in Japan',
+        ecv: 'Inspect changesets in detail',
+        building: 'Building coverage in Japan',
+        time: 'Historical maps of Japan',
       };
       [...list.children].forEach((anchor, index) => {
         const description = document.createElement('small');
-        description.textContent = descriptions[names[index]][language === 'ja' ? 0 : 1];
+        description.textContent = descriptions[names[index]];
         anchor.append(description);
       });
     }

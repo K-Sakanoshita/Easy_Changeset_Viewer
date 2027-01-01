@@ -6,7 +6,6 @@ var map, mMap;				// leaflet map object
 var Conf = {};			// Config Praams
 var basic = new Basic();
 const params = new URLSearchParams(window.location.search);
-const LANG = (params.get('lang') || window.navigator.language || 'en').startsWith('ja') ? 'ja' : 'en';
 
 // initialize leaflet
 window.onload = function () {
@@ -303,7 +302,7 @@ class EasyChangeset {
             };
         }, true);
         document.querySelector('header').append(osmAreaLinks.menu(
-            ['whats', 'building', 'time'], () => null, { language: LANG, about: true }
+            ['whats', 'building', 'time'], () => null, { about: true }
         ));
         this.runUrlParameters();
     }
@@ -329,8 +328,7 @@ class EasyChangeset {
         }
         if (params.get("autorun") === "1") {
             if (this.invalidLinkedPeriod) {
-                this.writeComment(LANG === 'ja' ? 'URLの検索期間が無効です。日時を確認してから View を押してください。'
-                    : 'The date range in the URL is invalid. Check the dates and press View.');
+                this.writeComment('The date range in the URL is invalid. Check the dates and press View.');
                 return;
             }
             this.viewChangeset({ autorun: true, bounds });
@@ -481,9 +479,7 @@ class EasyChangeset {
             return;
         }
         if (autorun && !canAutorunArea(bounds ?? osmAreaLinks.parseBounds(osmAreaLinks.boundsOf(map.getBounds()).join(',')), start, end)) {
-            this.writeComment(LANG === 'ja'
-                ? '自動検索には東西・南北各0.5度以内、31日以内の範囲を指定してください。地図を拡大し、期間を調整してから View を押してください。'
-                : 'Automatic search requires an area within 0.5° by 0.5° and a period within 31 days. Zoom in, adjust the dates, and press View.');
+            this.writeComment('Automatic search requires an area within 0.5° by 0.5° and a period within 31 days. Zoom in, adjust the dates, and press View.');
             return;
         }
         if (!this.busy) {
@@ -761,11 +757,11 @@ class EasyChangeset {
             link.href = canvas.toDataURL('image/png');
             link.click();
             if (!await copy) {
-                alert(LANG === 'ja' ? '画像をダウンロードしましたが、クリップボードにコピーできませんでした。' : 'The image was downloaded, but could not be copied to the clipboard.');
+                alert('The image was downloaded, but could not be copied to the clipboard.');
             }
         } catch (error) {
             console.error('Could not save detail screenshot', error);
-            alert(LANG === 'ja' ? 'スクリーンショットを保存できませんでした。' : 'Could not save the screenshot.');
+            alert('Could not save the screenshot.');
         } finally {
             button.disabled = this.busy || !this.detailLayer || !!this.detailAnimation;
             this.animationButton.disabled = this.busy || !this.hasDetailAnimation();
