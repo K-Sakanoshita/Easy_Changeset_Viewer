@@ -38,7 +38,7 @@
   * 詳細表示中はURLの`changeset`と画面状態を同期し、「Close」でURLから削除します。
 * `changeset`と`autorun=1`を同時に指定した場合は、`changeset`を優先します。
 * `bbox=west,south,east,north`: WGS84の十進度で指定します。有効な `changeset` があれば詳細表示を優先し、次に `bbox`、最後に既存の地図ハッシュを使います。自動検索では指定された `bbox` をそのまま使います。反経線をまたぐ指定はこの形式では受け付けません。
-* `autorun=1` の上限は、東西・南北ともに2度、期間は31日、OSM APIへの要求は10回です。上限に達した場合は範囲や期間の調整を案内します。
+* `autorun=1` の上限は、東西・南北ともに0.5度、期間は31日、OSM APIへの要求は10回です。上限に達した場合は範囲や期間の調整を案内します。
 * `from=YYYY-MM-DD&to=YYYY-MM-DD`: 日本時間の開始日00:00から終了日23:59:59までを検索期間に設定します。
 * `sttime` と `edtime` は秒単位で、`timezn` は `%2B09%3A00` のようにURLエンコードしたUTCオフセットです。有効な組は `from/to` より優先します。従来URLの端末ローカル時刻による解釈を維持します。UTCのUnix時刻を渡す場合は `timebasis=utc` を指定してください。検索は画面上の分単位で、終了分の59秒まで含みます。
 * URLパラメータはページ初期化後も保持されます。
@@ -49,6 +49,15 @@
 * `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?autorun=1#15/34.69/135.50`
 * `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?changeset=123456789`
 * `https://k-sakanoshita.github.io/Easy_Changeset_Viewer/?autorun=1&bbox=135.45,34.65,135.55,34.75&from=2026-12-25&to=2026-12-26`
+
+## この地域をもっと調べる
+
+日本周辺を表示しているとき、通常地図と詳細地図のメニューから、次の地図を別タブで開けます。ヘッダーの「関連サービス」からも各サイトのトップに移動できます。
+
+* [OSM What's New Japan](https://whatsnew.openacrossbase.net/) に `lat`・`lon`・`zoom` を渡し、最近の更新を表示します。完了した検索が日本時間の丸一日単位の範囲で、直近365日かつ昨日までの集計期間に収まる場合は `from/to` も渡します。
+* [建物カバー率マップ](https://armd-02.github.io/osm-building-completeness/mesh-coverage.html) に `#zoom/lat/lon` を渡します。
+* [少し昔の地図を見てみよう](https://timemap.openacrossbase.net/) に `#zoom/lat/lon` を渡します。MapLibreへのリンクはLeafletとのズーム尺度の差を補正します。
+* 詳細地図から開くときは、操作した後の詳細地図の表示範囲を `bbox` で渡します。
 
 ## Overpass APIの接続先
 
