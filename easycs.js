@@ -168,6 +168,17 @@ class EasyChangeset {
         L.control.layers(layer, null, { position: 'bottomright' }).addTo(map);
         maps[0].addTo(map);
         new L.Hash(map);
+        const requestedBounds = osmAreaLinks.parseBounds(params.get('bbox'));
+        if (requestedBounds) {
+            osmAreaLinks.fit(map, requestedBounds, true);
+            this.requestedBounds = requestedBounds;
+            map.on('moveend', () => {
+                this.requestedBounds = null;
+                if (!params.has('bbox')) return;
+                params.delete('bbox');
+                history.replaceState(history.state, '', location.pathname + '?' + params + location.hash);
+            });
+        }
 
         // make miniMap
         mMap = L.map('mMapid', {
@@ -252,7 +263,18 @@ class EasyChangeset {
             view_btn.addEventListener("touchstart", (e) => { this.viewChangeset() });
         };
 
-        if (params.get("sttime") !== null && params.get("edtime") !== null) {
+        const allowedOffset = /^(?:-(?:0[0-9]|1[0-2])|\+(?:0[0-9]|1[0-3])):00$/;
+        const timezn = allowedOffset.test(params.get('timezn')) ? params.get('timezn') : '+09:00';
+        const offset = Number(timezn.slice(0, 3)) * 3600000;
+        const start = Number(params.get('sttime'));
+        const end = Number(params.get('edtime'));
+        const validPeriod = /^\d+$/.test(params.get('sttime')) && /^\d+$/.test(params.get('edtime'))
+            && start <= end && end <= Math.ceil(Date.now() / 1000) && end - start <= 366 * 86400;
+        if (validPeriod && params.get('timebasis') === 'utc') {
+            const localValue = seconds => new Date(seconds * 1000 + offset).toISOString().slice(0, 19);
+            start_datetime.value = localValue(start);
+            end_datetime.value = localValue(end);
+        } else if (validPeriod) {
             start_datetime.value = basic.formatDate(new Date(parseInt(params.get("sttime")) * 1000), "YYYY-MM-DDThh:mm");
             end_datetime.value = basic.formatDate(new Date(parseInt(params.get("edtime")) * 1000), "YYYY-MM-DDThh:mm");
             timezones.value = params.get("timezn");
@@ -287,8 +309,8 @@ class EasyChangeset {
             num = (i < 0 ? "-" : "+") + num;
             addSelect("timezones", num, num);
         };
-        let timezn = params.get("timezn");
-        timezones.value = timezn == "" || timezn == null ? "+09:00" : params.get("timezn");
+        timezones.value = timezn;
+        this.invalidLinkedPeriod = (params.has('sttime') || params.has('edtime')) && !validPeriod;
 
         this.runUrlParameters();
     }
@@ -297,7 +319,7 @@ class EasyChangeset {
     runUrlParameters() {
         const changesetId = params.get("changeset");
         if (changesetId !== null) {
-            if (/^[1-9]\d*$/.test(changesetId)) {
+            if (/^[1-9]\d{0,15}$/.test(changesetId) && Number.isSafeInteger(Number(changesetId))) {
                 this.viewDetail({ changesetId: changesetId, fitBounds: true });
             } else {
                 this.writeComment("The changeset parameter must be a positive integer.");
@@ -306,7 +328,16 @@ class EasyChangeset {
         }
 
         if (params.get("autorun") === "1") {
-            this.viewChangeset();
+            const bounds = this.requestedBounds || osmAreaLinks.boundsOf(map.getBounds());
+            const [west, south, east, north] = bounds;
+            if (!osmAreaLinks.parseBounds(bounds.join(',')) || east - west > 0.5 || north - south > 0.5
+                || this.invalidLinkedPeriod) {
+                const message = '自動検索には有効な期間と狭い地図範囲が必要です。 / Zoom in and check dates before searching.';
+                this.writeComment(message);
+                StatusView.textContent = message;
+                return;
+            }
+            this.viewChangeset(true);
         }
     }
 
@@ -438,7 +469,8 @@ class EasyChangeset {
     }
 
     // チェンジセットを取得して表示する
-    viewChangeset() {
+    viewChangeset(automatic = false) {
+        const searchBounds = this.requestedBounds;
         if (!start_datetime.reportValidity() || !end_datetime.reportValidity()) return;
         const startDate = basic.parseDateTime(start_datetime.value);
         const endDate = basic.parseDateTime(end_datetime.value);
@@ -454,7 +486,7 @@ class EasyChangeset {
             map.setView({ lat: ll.lat, lng: calcLng(ll.lng) });
             cmapper.clearMapper();
             cmarker.clearMarker();
-            cchange.readChangeset().then(changesets => {
+            cchange.readChangeset(searchBounds, automatic ? 10 : Infinity).then(changesets => {
                 cmapper.makeMappers(changesets);
                 cmarker.writeMarkers(changesets);
                 cmapper.writeMappers();

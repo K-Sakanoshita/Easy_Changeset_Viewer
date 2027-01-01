@@ -1,0 +1,14 @@
+.osm-area-links {
+  color: #182d25;
+  background: #fff;
+  border: 1px solid #9cad9f;
+  border-radius: 7px;
+  width: max-content;
+  max-width: min(270px, calc(100vw - 32px));
+  font: 500 13px/1.4 system-ui, sans-serif;
+}
+.osm-area-links > summary { cursor: pointer; padding: 5px 8px; }
+.osm-area-links > div { padding: 0 5px 5px; }
+.osm-area-links a { display: block; padding: 6px; color: #126144; text-decoration: underline; }
+.osm-area-links a:hover, .osm-area-links a:focus-visible { background: #e4f1e9; }
+.osm-area-links small { display: block; color: #3e5549; }
