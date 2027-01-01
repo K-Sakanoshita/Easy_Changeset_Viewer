@@ -270,6 +270,7 @@ class EasyChangeset {
         const end = Number(params.get('edtime'));
         const validPeriod = /^\d+$/.test(params.get('sttime')) && /^\d+$/.test(params.get('edtime'))
             && start <= end && end <= Math.ceil(Date.now() / 1000) && end - start <= 366 * 86400;
+        start_datetime.step = end_datetime.step = '1';
         if (validPeriod && params.get('timebasis') === 'utc') {
             const localValue = seconds => new Date(seconds * 1000 + offset).toISOString().slice(0, 19);
             start_datetime.value = localValue(start);
@@ -279,10 +280,9 @@ class EasyChangeset {
             end_datetime.value = basic.formatDate(new Date(parseInt(params.get("edtime")) * 1000), "YYYY-MM-DDThh:mm");
             timezones.value = params.get("timezn");
         } else {
-            let nd = new Date();
-            let od = new Date(new Date().setDate(new Date().getDate() - 2));
-            start_datetime.value = basic.formatDate(od, "YYYY-MM-DDThh:mm");
-            end_datetime.value = basic.formatDate(nd, "YYYY-MM-DDThh:mm");
+            const wallNow = Date.now() + offset;
+            start_datetime.value = new Date(wallNow - 2 * 86400000).toISOString().slice(0, 16);
+            end_datetime.value = new Date(wallNow).toISOString().slice(0, 16);
         }
         const updateDatetimeLimits = () => {
             start_datetime.max = end_datetime.value;
@@ -312,7 +312,30 @@ class EasyChangeset {
         timezones.value = timezn;
         this.invalidLinkedPeriod = (params.has('sttime') || params.has('edtime')) && !validPeriod;
 
+        const language = (params.get('lang') || navigator.language).startsWith('ja') ? 'ja' : 'en';
+        const names = ['whats', 'building', 'time'];
+        const extras = service => service === 'whats' ? this.recentUpdatesDates() : {};
+        for (const instance of [map, mMap]) {
+            const menu = osmAreaLinks.menu(names, () => osmAreaLinks.viewOf(instance, true), {
+                language, extras,
+                title: language === 'ja' ? 'この地域をもっと調べる（日本）' : 'Explore this area (Japan)',
+            });
+            osmAreaLinks.leafletControl(instance, menu, 'bottomleft');
+        }
+        document.querySelector('header').after(osmAreaLinks.menu(names, () => null, {language, about: true}));
         this.runUrlParameters();
+    }
+
+    recentUpdatesDates() {
+        const start = basic.searchTime(start_datetime.value, false);
+        const end = basic.searchTime(end_datetime.value, true);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return {};
+        const from = osmAreaLinks.japanDate(start);
+        const to = osmAreaLinks.japanDate(end);
+        if (start !== Date.parse(from + 'T00:00:00+09:00')
+            || end !== Date.parse(to + 'T23:59:59+09:00')) return {};
+        const [minimum, maximum] = osmAreaLinks.recentDates(from, to);
+        return minimum === from && maximum === to ? {from, to, source: 'ecv'} : {};
     }
 
     // 外部連携用URLパラメータを実行する
@@ -472,9 +495,9 @@ class EasyChangeset {
     viewChangeset(automatic = false) {
         const searchBounds = this.requestedBounds;
         if (!start_datetime.reportValidity() || !end_datetime.reportValidity()) return;
-        const startDate = basic.parseDateTime(start_datetime.value);
-        const endDate = basic.parseDateTime(end_datetime.value);
-        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime()) || endDate < startDate) {
+        const startDate = basic.searchTime(start_datetime.value, false);
+        const endDate = basic.searchTime(end_datetime.value, true);
+        if (!Number.isFinite(startDate) || !Number.isFinite(endDate) || endDate < startDate) {
             this.writeComment("The end date/time must be later than the start date/time. Please check the inputs.");
             return;
         }

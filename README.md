@@ -157,3 +157,15 @@
 
 2026/12/30
 * 「Screenshot」で、PNGのダウンロードと同時に同じ画像をクリップボードへコピーできるようにしました。
+
+## Related maps and shared URLs
+
+`?bbox=135.49,34.68,135.51,34.70#14/34.69/135.50` fits a WGS84 west/south/east/north
+rectangle ahead of the hash and searches within that rectangle. Panning or zooming uses the current map.
+A valid `?changeset=ID` opens that edit directly. `autorun=1` requires a valid area no more than
+0.5° across each axis and stops after ten API pages. Zoom in or narrow the period if the limit is reached.
+For linked UTC epoch seconds, pass `sttime=...`, `edtime=...`, `timezn=%2B09%3A00`
+and `timebasis=utc`. Existing links without `timebasis` retain their browser-local decoding.
+Whole days in JST within the collection window can be carried to What’s New Japan. Links to the
+three Japan-focused services are available on the search and detail maps.
+[Shared specification](https://github.com/armd-02/osm-whatsnew-japan/issues/7)
